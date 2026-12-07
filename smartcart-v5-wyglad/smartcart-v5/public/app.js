@@ -1,0 +1,364 @@
+const $ = selector => document.querySelector(selector);
+const form = $('#searchForm');
+const queryInput = $('#query');
+const button = $('#searchButton');
+const statusEl = $('#status');
+const resultsEl = $('#results');
+const noticeEl = $('#notice');
+const sortEl = $('#sort');
+const maxPriceEl = $('#maxPrice');
+const storeFilterEl = $('#storeFilter');
+const knownOnlyEl = $('#knownOnly');
+const summaryEl = $('#summary');
+let currentOffers = [];
+let lastQuery = '';
+let basket = []; // Każdy wpis przechowuje wszystkie znalezione oferty dla danego produktu.
+const MAX_BASKET_PRODUCTS = 8;
+const MAX_BASKET_STORES = 15;
+
+const money = value => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(value);
+const FAVORITES_KEY = 'smartcart-favorites-v1';
+const PRICE_HISTORY_KEY = 'smartcart-price-history-v1';
+let activeTab = 'offers';
+function safeRead(key, fallback) {
+  try { const value = JSON.parse(localStorage.getItem(key) || 'null'); return value ?? fallback; }
+  catch { return fallback; }
+}
+function safeWrite(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
+function offerKey(offer) { return `${offer.store}|${offer.link || offer.title}`; }
+function getFavorites() { const value=safeRead(FAVORITES_KEY,[]); return Array.isArray(value)?value:[]; }
+function isFavorite(offer) { return getFavorites().some(x=>x.key===offerKey(offer)); }
+function toggleFavorite(offer) {
+  let favorites=getFavorites();
+  const key=offerKey(offer);
+  favorites=favorites.some(x=>x.key===key)?favorites.filter(x=>x.key!==key):[{key,offer,addedAt:new Date().toISOString()},...favorites].slice(0,100);
+  safeWrite(FAVORITES_KEY,favorites);
+  render(); renderFavorites(); updateTabCounts();
+}
+function storeFavicon(offer) {
+  try { const host=new URL(offer.link).hostname; return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`; }
+  catch { return ''; }
+}
+function recordPriceHistory(query, offers) {
+  const history=safeRead(PRICE_HISTORY_KEY,{});
+  const now=new Date().toISOString();
+  const snapshot={at:now,offers:offers.filter(o=>o.total!==null).map(o=>({store:o.store,total:o.total,price:o.price,delivery:o.delivery}))};
+  if (!snapshot.offers.length) return;
+  const key=query.toLocaleLowerCase('pl');
+  history[key]={query,points:[...(history[key]?.points||[]),snapshot].slice(-60)};
+  safeWrite(PRICE_HISTORY_KEY,history);
+}
+function updateSavings() {
+  const known=currentOffers.filter(o=>o.total!==null);
+  const panel=$('#savingsPanel');
+  panel.classList.toggle('hidden',known.length<2);
+  if(known.length<2) return;
+  const values=known.map(o=>o.total);
+  const saving=Math.max(...values)-Math.min(...values);
+  $('#savingsAmount').textContent=money(saving);
+  $('#savingsCaption').textContent=`Różnica między ${money(Math.min(...values))} a ${money(Math.max(...values))}; ${known.length} znalezionych ofert. To nie jest gwarantowana oszczędność względem całego rynku.`;
+}
+function updateTabCounts() {
+  $('#tabBasketCount').textContent=String(basket.length);
+  $('#tabFavoriteCount').textContent=String(getFavorites().length);
+}
+function setTab(tab) {
+  activeTab=tab;
+  document.querySelectorAll('.main-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  document.querySelectorAll('.offers-only').forEach(el=>el.classList.toggle('hidden',tab!=='offers'));
+  $('#results').classList.toggle('hidden',tab!=='offers');
+  $('#savingsPanel').classList.toggle('hidden',tab!=='offers'||currentOffers.filter(o=>o.total!==null).length<2);
+  $('#basketPanel').classList.toggle('hidden',tab!=='basket');
+  $('#favoritesView').classList.toggle('hidden',tab!=='favorites');
+  $('#priceHistoryView').classList.toggle('hidden',tab!=='history');
+  if(tab==='favorites') renderFavorites();
+  if(tab==='history') renderPriceHistory();
+}
+function renderFavorites() {
+  const target=$('#favoritesList'); target.replaceChildren();
+  const favorites=getFavorites();
+  if(!favorites.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Nie masz jeszcze ulubionych ofert. Kliknij serduszko przy wybranej ofercie.';target.append(empty);return;}
+  favorites.forEach(item=>{
+    const offer=item.offer, card=document.createElement('article');card.className='favorite-card';
+    const imgUrl=offer.thumbnail||storeFavicon(offer);
+    if(imgUrl){const img=document.createElement('img');img.src=imgUrl;img.alt='';img.loading='lazy';img.className='favorite-image';img.onerror=()=>img.remove();card.append(img);}
+    const info=document.createElement('div');info.className='favorite-info';
+    const title=document.createElement('strong');title.textContent=offer.title;
+    const store=document.createElement('span');store.textContent=offer.store;
+    const price=document.createElement('b');price.textContent=offer.total===null?'Cena całkowita nieznana':money(offer.total);
+    info.append(title,store,price);card.append(info);
+    const actions=document.createElement('div');actions.className='favorite-actions';
+    if(offer.link){const a=document.createElement('a');a.href=offer.link;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Sklep ↗';actions.append(a);}
+    const remove=document.createElement('button');remove.type='button';remove.className='remove-basket';remove.textContent='Usuń';remove.addEventListener('click',()=>{safeWrite(FAVORITES_KEY,getFavorites().filter(x=>x.key!==item.key));renderFavorites();updateTabCounts();});
+    actions.append(remove);card.append(actions);target.append(card);
+  });
+}
+function renderPriceHistory() {
+  const target=$('#priceHistoryList');target.replaceChildren();
+  const history=safeRead(PRICE_HISTORY_KEY,{});
+  const entries=Object.values(history).sort((a,b)=>b.points.length-a.points.length);
+  if(!entries.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Brak historii cen. Wyszukaj produkty w różnych dniach, aby zacząć zbierać dane.';target.append(empty);return;}
+  entries.forEach(entry=>{
+    const card=document.createElement('article');card.className='history-chart-card';
+    const heading=document.createElement('div');heading.className='history-chart-heading';
+    const title=document.createElement('strong');title.textContent=entry.query;
+    const count=document.createElement('span');count.textContent=`${entry.points.length} pomiarów`;
+    heading.append(title,count);card.append(heading);
+    const values=entry.points.map(point=>Math.min(...point.offers.map(o=>o.total)));
+    const chart=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    chart.setAttribute('viewBox','0 0 600 150');chart.setAttribute('role','img');chart.setAttribute('aria-label',`Historia najniższych cen dla ${entry.query}`);
+    const min=Math.min(...values),max=Math.max(...values),range=Math.max(max-min,1);
+    const points=values.map((v,i)=>`${values.length===1?300:i*560/(values.length-1)+20},${125-(v-min)/range*95}`).join(' ');
+    const poly=document.createElementNS('http://www.w3.org/2000/svg','polyline');poly.setAttribute('points',points);poly.setAttribute('fill','none');poly.setAttribute('stroke','#77e0bd');poly.setAttribute('stroke-width','4');poly.setAttribute('stroke-linecap','round');poly.setAttribute('stroke-linejoin','round');chart.append(poly);
+    const latest=entry.points[entry.points.length-1];
+    const current=Math.min(...latest.offers.map(o=>o.total));
+    const footer=document.createElement('p');footer.textContent=`Ostatni najniższy pomiar: ${money(current)} · ${new Date(latest.at).toLocaleString('pl-PL')}`;
+    card.append(chart,footer);target.append(card);
+  });
+}
+
+function showNotice(message) { noticeEl.textContent = message; noticeEl.classList.remove('hidden'); }
+function hideNotice() { noticeEl.textContent = ''; noticeEl.classList.add('hidden'); }
+
+function readHistory() {
+  try { return JSON.parse(localStorage.getItem('smartcart-history') || '[]').filter(x => typeof x === 'string').slice(0, 8); }
+  catch { return []; }
+}
+function saveHistory(query) {
+  const history = [query, ...readHistory().filter(item => item.toLowerCase() !== query.toLowerCase())].slice(0, 8);
+  try { localStorage.setItem('smartcart-history', JSON.stringify(history)); } catch {}
+  renderHistory();
+}
+function renderHistory() {
+  const target = $('#history');
+  target.replaceChildren();
+  const history = readHistory();
+  if (!history.length) {
+    const empty = document.createElement('span'); empty.className = 'muted'; empty.textContent = 'Brak historii.'; target.append(empty); return;
+  }
+  history.forEach(query => {
+    const chip = document.createElement('button'); chip.type = 'button'; chip.className = 'history-chip'; chip.textContent = query;
+    chip.addEventListener('click', () => { queryInput.value = query; search(query); });
+    target.append(chip);
+  });
+}
+function sortOffers(offers) {
+  const mode = sortEl.value;
+  return [...offers].sort((a, b) => {
+    if (mode === 'store') return a.store.localeCompare(b.store, 'pl');
+    if (mode === 'price') return (a.price ?? Infinity) - (b.price ?? Infinity);
+    if (a.total === null && b.total === null) return (a.price ?? Infinity) - (b.price ?? Infinity);
+    if (a.total === null) return 1;
+    if (b.total === null) return -1;
+    return a.total - b.total;
+  });
+}
+function filteredOffers() {
+  const max = maxPriceEl.value === '' ? Infinity : Number(maxPriceEl.value);
+  const store = storeFilterEl.value.trim().toLocaleLowerCase('pl');
+  return sortOffers(currentOffers).filter(offer => {
+    if (knownOnlyEl.checked && offer.total === null) return false;
+    if (Number.isFinite(max) && (offer.total === null || offer.total > max)) return false;
+    if (store && !offer.store.toLocaleLowerCase('pl').includes(store)) return false;
+    return true;
+  });
+}
+function updateSummary() {
+  const complete = currentOffers.filter(offer => offer.total !== null).sort((a, b) => a.total - b.total);
+  summaryEl.classList.toggle('hidden', currentOffers.length === 0);
+  $('#bestPrice').textContent = complete.length ? money(complete[0].total) : 'Brak danych';
+  $('#bestStore').textContent = complete.length ? complete[0].store : '—';
+  $('#knownCount').textContent = `${complete.length} / ${currentOffers.length}`;
+}
+function render() {
+  const offers = filteredOffers();
+  resultsEl.replaceChildren();
+  if (!currentOffers.length) return;
+  if (!offers.length) {
+    const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = 'Brak ofert pasujących do filtrów. Zmień kryteria.';
+    resultsEl.append(empty); return;
+  }
+  offers.forEach(offer => {
+    const isBest = offer.total !== null && offer.total === Math.min(...currentOffers.filter(x => x.total !== null).map(x => x.total));
+    const article = document.createElement('article'); article.className = `offer${isBest ? ' best' : ''}`;
+    const imageWrap = document.createElement('div'); imageWrap.className = 'image-wrap';
+    if (offer.thumbnail) {
+      const img = document.createElement('img'); img.className = 'thumb'; img.src = offer.thumbnail; img.alt = ''; img.loading = 'lazy';
+      img.onerror = () => { img.remove(); imageWrap.textContent = '▧'; imageWrap.classList.add('placeholder'); };
+      imageWrap.append(img);
+    } else { imageWrap.textContent = '▧'; imageWrap.classList.add('placeholder'); }
+    const details = document.createElement('div'); details.className = 'details';
+    const title = document.createElement('h3'); title.className = 'product-title'; title.textContent = offer.title;
+    const store = document.createElement('p'); store.className = 'store'; store.textContent = offer.store;
+    const availability = document.createElement('p'); availability.className = 'availability'; availability.textContent = offer.availability || 'Dostępność niepotwierdzona';
+    details.append(title);
+    const storeLine=document.createElement('div');storeLine.className='store-line';
+    const favicon=storeFavicon(offer);
+    if(favicon){const logo=document.createElement('img');logo.src=favicon;logo.alt='';logo.className='store-logo';logo.loading='lazy';logo.onerror=()=>logo.remove();storeLine.append(logo);}
+    storeLine.append(store);details.append(storeLine, availability);
+    if (isBest) { const tag = document.createElement('span'); tag.className = 'best-tag'; tag.textContent = 'NAJTANIEJ Z DOSTAWĄ'; details.append(tag); }
+    const numbers = document.createElement('div'); numbers.className = 'numbers';
+    const total = document.createElement('strong'); total.className = `total${offer.total === null ? ' unknown' : ''}`;
+    total.textContent = offer.total === null ? 'Nieznana suma' : money(offer.total);
+    const breakdown = document.createElement('p'); breakdown.className = 'breakdown';
+    breakdown.textContent = `Produkt: ${offer.price === null ? offer.priceText : money(offer.price)} · Dostawa: ${offer.delivery === null ? offer.deliveryText : (offer.delivery === 0 ? 'Darmowa' : money(offer.delivery))}`;
+    numbers.append(total, breakdown);
+    if (offer.link) {
+      const link = document.createElement('a'); link.className = 'open-link'; link.href = offer.link;
+      link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Otwórz ofertę ↗'; numbers.append(link);
+    }
+    const favoriteButton=document.createElement('button');
+    favoriteButton.type='button';favoriteButton.className='favorite-toggle';
+    favoriteButton.textContent=isFavorite(offer)?'♥ Zapisano':'♡ Ulubione';
+    favoriteButton.setAttribute('aria-label',isFavorite(offer)?'Usuń z ulubionych':'Dodaj do ulubionych');
+    favoriteButton.addEventListener('click',()=>toggleFavorite(offer));
+    numbers.append(favoriteButton);
+    const addButton = document.createElement('button');
+    addButton.type = 'button'; addButton.className = 'add-basket-button';
+    addButton.textContent = '＋ Dodaj produkt do koszyka';
+    addButton.disabled = offer.unavailable === true;
+    addButton.title = offer.unavailable ? 'Źródło oznacza ofertę jako niedostępną' : 'Dodaj ten produkt; optymalizator porówna sklepy dla całego koszyka';
+    addButton.addEventListener('click', () => addProductToBasket(offer));
+    numbers.append(addButton);
+    article.append(imageWrap, details, numbers); resultsEl.append(article);
+  });
+}
+
+function addProductToBasket(selectedOffer) {
+  if (!lastQuery || !currentOffers.length) return;
+  if (basket.length >= MAX_BASKET_PRODUCTS) {
+    showNotice(`Koszyk obsługuje maksymalnie ${MAX_BASKET_PRODUCTS} produktów w jednym obliczeniu.`);
+    return;
+  }
+  const existing = basket.find(item => item.query.toLocaleLowerCase('pl') === lastQuery.toLocaleLowerCase('pl'));
+  if (existing) {
+    showNotice('Ten produkt jest już w koszyku. Usuń go, jeśli chcesz dodać go ponownie.');
+    return;
+  }
+  const options = currentOffers.filter(offer => offer.price !== null && offer.delivery !== null && !offer.unavailable);
+  if (!options.length) {
+    showNotice('Nie znaleziono ofert z ceną i znanym kosztem dostawy, które można bezpiecznie porównać w koszyku.');
+    return;
+  }
+  basket.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, query: lastQuery, selectedTitle: selectedOffer.title, offers: options });
+  renderBasket();
+  showNotice(`Dodano „${lastQuery}” do koszyka. Możesz wyszukać kolejny produkt.`);
+}
+function renderBasket() {
+  const target = $('#basketItems');
+  target.replaceChildren();
+  $('#basketCount').textContent = `${basket.length} / ${MAX_BASKET_PRODUCTS} produktów`;
+  $('#optimizeBasket').disabled = basket.length === 0;
+  $('#clearBasket').disabled = basket.length === 0;
+  updateTabCounts();
+  $('#basketResult').classList.add('hidden');
+  if (!basket.length) {
+    const empty = document.createElement('div'); empty.className = 'empty';
+    empty.textContent = 'Koszyk jest pusty. Wyszukaj produkt i kliknij „Dodaj do koszyka”.';
+    target.append(empty); return;
+  }
+  basket.forEach(item => {
+    const row = document.createElement('div'); row.className = 'basket-item';
+    const copy = document.createElement('div');
+    const name = document.createElement('strong'); name.textContent = item.query;
+    const sub = document.createElement('span'); sub.textContent = `${item.offers.length} ofert z rozpoznaną ceną i dostawą`;
+    copy.append(name, sub);
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remove-basket';
+    remove.textContent = 'Usuń'; remove.setAttribute('aria-label', `Usuń ${item.query} z koszyka`);
+    remove.addEventListener('click', () => { basket = basket.filter(x => x.id !== item.id); renderBasket(); });
+    row.append(copy, remove); target.append(row);
+  });
+}
+function optimizeBasket() {
+  const output = $('#basketResult');
+  output.replaceChildren();
+  if (!basket.length) return;
+  if (typeof window.BasketOptimizer !== 'function') {
+    const p=document.createElement('p'); p.className='basket-warning'; p.textContent='Nie udało się załadować modułu optymalizacji. Odśwież stronę.'; output.append(p);
+    output.classList.remove('hidden'); return;
+  }
+  const best = window.BasketOptimizer(basket, MAX_BASKET_STORES);
+  if (!best || best.impossibleIndex !== undefined) {
+    const p=document.createElement('p'); p.className='basket-warning';
+    p.textContent = best && best.impossibleIndex !== undefined
+      ? `Nie znaleziono porównywalnej oferty dla: ${basket[best.impossibleIndex].query}. Zmień nazwę produktu lub usuń go z koszyka.`
+      : 'Nie udało się obliczyć koszyka.';
+    output.append(p); output.classList.remove('hidden'); return;
+  }
+  const title=document.createElement('h3'); title.textContent=`Najniższy obliczony koszt: ${money(best.cost)}`;
+  const note=document.createElement('p'); note.className='basket-note';
+  note.textContent=`Wybrane sklepy: ${best.stores.join(', ')}. Dostawa liczona raz na sklep, według najwyższej znanej stawki. Stan magazynowy może wymagać potwierdzenia.`;
+  const list=document.createElement('div'); list.className='basket-optimal-list';
+  best.selected.forEach((offer,i)=>{
+    const line=document.createElement('div'); line.className='basket-optimal-row';
+    const label=document.createElement('span'); label.textContent=`${basket[i].query} — ${offer.store}`;
+    const price=document.createElement('strong'); price.textContent=money(offer.price);
+    line.append(label,price);
+    if(offer.link){
+      const a=document.createElement('a'); a.href=offer.link; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent='Oferta ↗'; line.append(a);
+    }
+    list.append(line);
+  });
+  const delivery=document.createElement('p'); delivery.className='basket-note';
+  delivery.textContent=`Suma produktów: ${money(best.products)} · Szacowana dostawa: ${money(best.shipping)}`;
+  output.append(title,note,list,delivery);
+  if (best.truncated) {
+    const limited=document.createElement('p'); limited.className='basket-warning';
+    limited.textContent=`Dla szybkości obliczeń uwzględniono ${MAX_BASKET_STORES} najbardziej konkurencyjnych sklepów spośród znalezionych. Wynik nie gwarantuje minimum dla wszystkich wyników.`;
+    output.append(limited);
+  }
+  output.classList.remove('hidden');
+}
+$('#optimizeBasket').addEventListener('click', optimizeBasket);
+$('#clearBasket').addEventListener('click', () => { basket=[]; renderBasket(); });
+
+async function search(rawQuery) {
+  const q = String(rawQuery || '').trim().replace(/\s+/g, ' ');
+  if (q.length < 2) { showNotice('Wpisz co najmniej 2 znaki.'); return; }
+  lastQuery = q; queryInput.value = q;
+  button.disabled = true; button.textContent = 'Szukam…'; hideNotice();
+  resultsEl.replaceChildren(); summaryEl.classList.add('hidden');
+  const loading = document.createElement('div'); loading.className = 'empty'; loading.textContent = 'Wyszukiwanie ofert w toku…'; resultsEl.append(loading);
+  statusEl.textContent = 'Łączenie z wyszukiwarką zakupową…';
+  try {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Błąd serwera (${response.status}).`);
+    currentOffers = Array.isArray(data.offers) ? data.offers : [];
+    recordPriceHistory(q,currentOffers);
+    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów dla „${data.query}”. Rozszerzono oferty ${data.expandedProductCount || 0} produktów o dodatkowych sprzedawców.`;
+    const coverage = $('#storeCoverage');
+    coverage.textContent = data.stores && data.stores.length ? `Sklepy znalezione w tej sesji: ${data.stores.join(' · ')}` : '';
+    coverage.classList.toggle('hidden', !(data.stores && data.stores.length));
+    if (data.expansionFailures > 0) showNotice(`Część dodatkowych zapytań o sprzedawców nie powiodła się (${data.expansionFailures}). Pokazuję pozostałe znalezione oferty.`);
+    if (currentOffers.some(offer => offer.total === null)) {
+      showNotice('Część sklepów nie podała jednoznacznego kosztu dostawy lub ceny w PLN. Takie oferty nie są uwzględniane w rankingu najniższej ceny całkowitej.');
+    }
+    if (!currentOffers.length) showNotice('Nie znaleziono ofert. Spróbuj wpisać dokładniejszą nazwę lub numer modelu.');
+    saveHistory(q); updateSummary(); updateSavings(); render();
+  } catch (error) {
+    currentOffers = []; resultsEl.replaceChildren(); statusEl.textContent = 'Wyszukiwanie nie powiodło się.'; $('#storeCoverage').classList.add('hidden');
+    showNotice(error.message || 'Wystąpił nieznany błąd.');
+  } finally {
+    button.disabled = false; button.innerHTML = 'Szukaj ofert <span>→</span>';
+  }
+}
+form.addEventListener('submit', event => { event.preventDefault(); search(queryInput.value); });
+sortEl.addEventListener('change', render);
+[maxPriceEl, storeFilterEl, knownOnlyEl].forEach(el => el.addEventListener('input', render));
+$('#clearFilters').addEventListener('click', () => {
+  maxPriceEl.value = ''; storeFilterEl.value = ''; knownOnlyEl.checked = false; render();
+});
+$('#clearHistory').addEventListener('click', () => {
+  try { localStorage.removeItem('smartcart-history'); } catch {}
+  renderHistory();
+});
+document.querySelectorAll('[data-query]').forEach(chip => chip.addEventListener('click', () => search(chip.dataset.query)));
+renderHistory();
+renderBasket();
+updateTabCounts();
+document.querySelectorAll('.main-tab').forEach(tab=>tab.addEventListener('click',()=>setTab(tab.dataset.tab)));
+renderFavorites();
+
+// Umożliwia uruchomienie wyszukiwania z poziomu konsoli tylko do diagnostyki.
+window.smartCartSearch = search;

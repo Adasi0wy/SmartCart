@@ -1,0 +1,19 @@
+{
+  "name": "porownywarka-cen",
+  "version": "5.0.0",
+  "private": true,
+  "description": "SmartCart — porównywarka cen z koszykiem, ulubionymi i historią cen",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check offers.js && node --check public/app.js && node --check public/basket-optimizer.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}

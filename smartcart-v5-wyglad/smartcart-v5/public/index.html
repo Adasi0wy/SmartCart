@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Porównuj ceny produktów i optymalizuj koszt całego koszyka wraz z dostawą.">
+  <title>Porównywarka cen — SmartCart</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="logo">SC</div>
+      <div class="brand-copy">
+        <p class="eyebrow">SMART SHOPPING</p>
+        <h1>Porównywarka cen</h1>
+        <p class="sub">Jedno wyszukiwanie. Wiele sklepów. Cena razem z dostawą.</p>
+      </div>
+      <div class="live-pill"><span></span> Wyszukiwanie online</div>
+    </header>
+
+    <section class="search-panel">
+      <label for="query">Czego szukasz?</label>
+      <form id="searchForm">
+        <div class="search-input-wrap"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="Np. Kingston Fury 32GB DDR5 6000" minlength="2" maxlength="120" required autocomplete="off"></div>
+        <button id="searchButton" type="submit">Szukaj ofert <span>→</span></button>
+      </form>
+      <p class="hint">Najlepiej wpisz pełną nazwę i model produktu. Wyniki pochodzą z Google Shopping przez SerpApi.</p>
+      <div class="quick-searches"><span>Popularne przykłady:</span><button type="button" class="chip" data-query="Samsung 990 PRO 2TB">SSD 2 TB</button><button type="button" class="chip" data-query="Kingston Fury 32GB DDR5 6000">RAM DDR5</button><button type="button" class="chip" data-query="Logitech G Pro X Superlight 2">Mysz gamingowa</button></div>
+    </section>
+
+    <section class="toolbar">
+      <div><p class="eyebrow">TWOJE WYNIKI</p><h2>Oferty sklepów</h2><p id="status" class="status">Wpisz produkt, aby rozpocząć wyszukiwanie.</p><div id="storeCoverage" class="store-coverage hidden" aria-live="polite"></div></div>
+      <label class="sort-wrap">Sortuj według
+        <select id="sort"><option value="total">Najniższa cena z dostawą</option><option value="price">Najniższa cena produktu</option><option value="store">Nazwa sklepu A–Z</option></select>
+      </label>
+    </section>
+
+    <div id="notice" class="notice hidden" role="status"></div>
+    <section class="filters offers-only" aria-label="Filtrowanie ofert">
+      <label class="filter-field">Maksymalna cena całkowita (zł)<input id="maxPrice" type="number" min="0" step="0.01" placeholder="Bez limitu"></label>
+      <label class="filter-field">Sklep<input id="storeFilter" type="search" placeholder="Nazwa sklepu"></label>
+      <label class="check-field"><input id="knownOnly" type="checkbox"> Tylko znany koszt dostawy</label>
+      <button id="clearFilters" class="secondary-button" type="button">Wyczyść filtry</button>
+    </section>
+
+    <section class="summary hidden offers-only" id="summary">
+      <div><span class="summary-label">Najtańsza znana cena z dostawą</span><strong id="bestPrice">—</strong></div>
+      <div><span class="summary-label">Sklep</span><strong id="bestStore">—</strong></div>
+      <div><span class="summary-label">Oferty z pełnym kosztem</span><strong id="knownCount">0</strong></div>
+    </section>
+
+    <nav class="main-tabs" aria-label="Sekcje SmartCart">
+      <button class="main-tab active" data-tab="offers" type="button">⌕ Oferty</button>
+      <button class="main-tab" data-tab="basket" type="button">▣ Koszyk <span id="tabBasketCount">0</span></button>
+      <button class="main-tab" data-tab="favorites" type="button">♡ Ulubione <span id="tabFavoriteCount">0</span></button>
+      <button class="main-tab" data-tab="history" type="button">↗ Historia cen</button>
+    </nav>
+    <section id="savingsPanel" class="savings-panel hidden">
+      <div><span class="summary-label">Różnica między najdroższą a najtańszą znalezioną ofertą</span><strong id="savingsAmount">—</strong><p id="savingsCaption">Dotyczy wyłącznie ofert znalezionych w bieżącym wyszukiwaniu.</p></div>
+    </section>
+    <section id="results" class="results" aria-live="polite"></section>
+    <section id="favoritesView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">ZAPISANE PRODUKTY</p><h2>Ulubione</h2></div></div><div id="favoritesList" class="favorites-list"></div></section>
+    <section id="priceHistoryView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">TWOJE DANE</p><h2>Historia cen</h2><p class="status">Historia jest zbierana od momentu wyszukiwania produktów w tej przeglądarce.</p></div></div><div id="priceHistoryList" class="price-history-list"></div></section>
+
+    <section class="basket-panel tab-view hidden" id="basketPanel">
+      <div class="basket-heading">
+        <div><p class="eyebrow">OPTYMALIZACJA ZAKUPÓW</p><h2>Twój koszyk</h2><p class="status">Dodaj produkty z wyników wyszukiwania. Program dobierze sklepy, aby zminimalizować łączny koszt.</p></div>
+        <span class="basket-count" id="basketCount">0 produktów</span>
+      </div>
+      <div id="basketItems" class="basket-items"><div class="empty">Koszyk jest pusty. Wyszukaj produkt i kliknij „Dodaj do koszyka”.</div></div>
+      <div class="basket-actions"><button id="optimizeBasket" type="button" disabled>Oblicz najtańszy koszyk</button><button id="clearBasket" class="secondary-button" type="button" disabled>Wyczyść koszyk</button></div>
+      <div id="basketResult" class="basket-result hidden" aria-live="polite"></div>
+      <p class="basket-disclaimer">Optymalizacja obejmuje znalezione oferty z ceną i rozpoznanym kosztem dostawy. Koszt wysyłki dla jednego sklepu jest liczony raz według najwyższej rozpoznanej stawki z wybranych ofert (wariant ostrożny). Ostateczna dostawa, łączenie paczek i dostępność wymagają potwierdzenia w koszyku sklepu. Wyniki nie obejmują całego rynku.</p>
+    </section>
+\n    <section class="history-panel">
+      <div><h3>Ostatnie wyszukiwania</h3><p>Historia jest zapisywana tylko w tej przeglądarce.</p></div>
+      <div id="history" class="history-list"><span class="muted">Brak historii.</span></div>
+      <button id="clearHistory" class="text-button" type="button">Wyczyść historię</button>
+    </section>
+
+    <footer><strong>Ważne:</strong> ceny i dostępność mogą się zmieniać. Ranking ceny całkowitej obejmuje wyłącznie oferty z rozpoznanym kosztem dostawy. Pozostałe oferty są pokazane osobno. Przed zakupem sprawdź cenę i dostawę w koszyku sklepu.</footer>
+  </main>
+  <script src="basket-optimizer.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
