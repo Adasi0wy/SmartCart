@@ -115,7 +115,7 @@ function rankOffers(offers,intent) {
       const title=normalize(offer.title);
       const raw=normalize(offer.title);
       const needle=normalize(String(attr.value));
-      if(needle && raw.includes(needle)){score=Math.min(100,score+8);reasons.push(`zgodny parametr: ${attr.label}`);}
+      if(needle && raw.replace(/\\s/g,'').includes(needle.replace(/\\s/g,''))){score=Math.min(100,score+8);reasons.push(`zgodny parametr: ${attr.label}`);}
     }
     let withinBudget=null;
     if(intent.budget!==null&&intent.budget!==undefined&&offer.total!==null){
