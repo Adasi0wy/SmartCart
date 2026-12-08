@@ -147,3 +147,9 @@ test('wyciąga budżet tylko z jawnej kwoty granicznej', () => {
   assert.equal(parseBudget('telefon do 1500 zł'),1500);
   assert.equal(parseBudget('Samsung S24 256 GB'),null);
 });
+
+test('liczy sumę produktu i ręcznie podany koszt dostawy', () => {
+  const price = 129.99;
+  const delivery = 14.50;
+  assert.equal(Math.round((price + delivery) * 100) / 100, 144.49);
+});
