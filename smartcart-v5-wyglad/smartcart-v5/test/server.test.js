@@ -113,3 +113,37 @@ test('oznacza oferty etykietą dopasowania bez zmiany danych cenowych', () => {
   assert.equal(result[0].total, 210);
   assert.equal(typeof result[0].matchScore, 'number');
 });
+
+const { interpretQuery, rankOffers, parseBudget } = require('../smart-search');
+
+test('rozpoznaje kategorię i budżet z naturalnego zapytania', () => {
+  const intent=interpretQuery('telefon Samsung do 2000 zł z 256 GB');
+  assert.equal(intent.category,'telefon');
+  assert.equal(intent.budget,2000);
+  assert.ok(intent.attributes.some(item=>item.value==='256 GB'));
+  assert.match(intent.searchQuery,/samsung/);
+  assert.doesNotMatch(intent.searchQuery,/2000/);
+});
+test('poprawia popularną literówkę bez zmiany numeru modelu', () => {
+  const intent=interpretQuery('telofon samsng 256 GB');
+  assert.match(intent.searchQuery,/telefon/);
+  assert.match(intent.searchQuery,/samsung/);
+  assert.match(intent.searchQuery,/256/);
+});
+test('nie usuwa numerów modelu ani pojemności z zapytania', () => {
+  const intent=interpretQuery('Samsung 990 PRO 2TB');
+  assert.match(intent.searchQuery,/990/);
+  assert.match(intent.searchQuery,/2tb/);
+});
+test('priorytetyzuje oferty mieszczące się w budżecie', () => {
+  const intent=interpretQuery('telefon do 2000 zł');
+  const ranked=rankOffers([
+    {title:'Telefon A',price:1800,total:1850,matchScore:90},
+    {title:'Telefon B',price:2100,total:2150,matchScore:98}
+  ],intent);
+  assert.equal(ranked[0].withinBudget,true);
+});
+test('wyciąga budżet tylko z jawnej kwoty granicznej', () => {
+  assert.equal(parseBudget('telefon do 1500 zł'),1500);
+  assert.equal(parseBudget('Samsung S24 256 GB'),null);
+});
