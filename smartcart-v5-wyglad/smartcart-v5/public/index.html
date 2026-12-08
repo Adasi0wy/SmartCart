@@ -53,6 +53,7 @@
 
     <nav class="main-tabs" aria-label="Sekcje SmartCart">
       <button class="main-tab active" data-tab="offers" type="button">⌕ Oferty</button>
+      <button class="main-tab" data-tab="compare" type="button">⇄ Porównaj <span id="tabCompareCount">0</span></button>
       <button class="main-tab" data-tab="basket" type="button">▣ Koszyk <span id="tabBasketCount">0</span></button>
       <button class="main-tab" data-tab="favorites" type="button">♡ Ulubione <span id="tabFavoriteCount">0</span></button>
       <button class="main-tab" data-tab="history" type="button">↗ Historia cen</button>
@@ -61,6 +62,7 @@
       <div><span class="summary-label">Różnica między najdroższą a najtańszą znalezioną ofertą</span><strong id="savingsAmount">—</strong><p id="savingsCaption">Dotyczy wyłącznie ofert znalezionych w bieżącym wyszukiwaniu.</p></div>
     </section>
     <section id="results" class="results" aria-live="polite"></section>
+    <section id="compareView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">PORÓWNAJ PRODUKTY</p><h2>Porównanie produktów</h2><p class="status">Dodaj maksymalnie 5 produktów z wyników wyszukiwania. Ceny są porównywane tylko wtedy, gdy znany jest pełny koszt z dostawą.</p></div></div><div id="compareList" class="compare-list"></div><button id="clearCompare" class="secondary-button" type="button">Wyczyść porównanie</button></section>
     <section id="favoritesView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">ZAPISANE PRODUKTY</p><h2>Ulubione</h2></div></div><div id="favoritesList" class="favorites-list"></div></section>
     <section id="priceHistoryView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">TWOJE DANE</p><h2>Historia cen</h2><p class="status">Historia jest zbierana od momentu wyszukiwania produktów w tej przeglądarce.</p></div></div><div id="priceHistoryList" class="price-history-list"></div></section>
 
