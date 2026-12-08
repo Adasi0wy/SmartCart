@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check offers.js && node --check product-matcher.js && node --check public/app.js && node --check public/basket-optimizer.js",
+    "check": "node --check server.js && node --check offers.js && node --check product-matcher.js && node --check smart-search.js && node --check public/app.js && node --check public/basket-optimizer.js",
     "test": "node --test"
   },
   "engines": {
