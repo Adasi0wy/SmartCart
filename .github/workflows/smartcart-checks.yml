@@ -1,0 +1,27 @@
+name: SmartCart checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, smartcart-6-foundation]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        working-directory: smartcart-v5-wyglad/smartcart-v5
+        run: npm install
+      - name: Check JavaScript syntax
+        working-directory: smartcart-v5-wyglad/smartcart-v5
+        run: npm run check
+      - name: Run tests
+        working-directory: smartcart-v5-wyglad/smartcart-v5
+        run: npm test
