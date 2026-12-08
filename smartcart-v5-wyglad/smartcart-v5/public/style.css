@@ -54,3 +54,6 @@
 .compare-offer-row span{color:var(--muted);overflow-wrap:anywhere}
 .compare-offer-row strong{white-space:nowrap}
 .compare-offer-row a{grid-column:1/-1;color:var(--accent);text-decoration:none;font-size:10px}
+
+.match-tag{display:inline-block;margin:7px 5px 0 0;padding:3px 8px;border:1px solid #7a663d;border-radius:20px;color:#ffdfa3;background:#332a19;font-size:9px;font-weight:750}
+.match-tag.exact{border-color:#47796a;color:#b5f5df;background:#17352f}
