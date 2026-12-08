@@ -58,7 +58,7 @@ async function fetchMoreSellers(product, apiKey, signal, maxPages) {
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'porownywarka-cen', version: '5.0.0' });
+  res.json({ ok: true, service: 'porownywarka-cen', version: '6.0.0' });
 });
 
 app.get('/api/search', async (req, res) => {
