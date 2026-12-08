@@ -94,3 +94,22 @@ test('nie przyjmuje sprzedawcy bez jawnej ceny liczbowej', () => {
   const offer = normalizeImmersiveStore({ name: 'Sklep', price: 'Cena nieznana', link: 'https://example.com' }, 21);
   assert.equal(offer.price, null);
 });
+
+const { scoreProductMatch, annotateOffers } = require('../product-matcher');
+
+test('dopasowuje zgodny numer modelu i nazwę produktu', () => {
+  const match = scoreProductMatch('Samsung 990 PRO 2TB', 'Dysk Samsung 990 PRO 2TB NVMe');
+  assert.equal(match.exactModel, true);
+  assert.ok(match.score >= 75);
+});
+test('nie oznacza innego numeru modelu jako zgodnego', () => {
+  const match = scoreProductMatch('iPhone 16 Pro 256GB', 'Apple iPhone 15 Pro 256GB');
+  assert.equal(match.exactModel, false);
+  assert.ok(match.score < 60);
+});
+test('oznacza oferty etykietą dopasowania bez zmiany danych cenowych', () => {
+  const result = annotateOffers('Kingston Fury 32GB DDR5', [{ title: 'Kingston Fury 32GB DDR5', price: 200, total: 210 }]);
+  assert.equal(result[0].price, 200);
+  assert.equal(result[0].total, 210);
+  assert.equal(typeof result[0].matchScore, 'number');
+});
