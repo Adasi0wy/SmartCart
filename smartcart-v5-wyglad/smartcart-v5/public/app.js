@@ -292,10 +292,10 @@ function render() {
     const breakdown = document.createElement('p'); breakdown.className = 'breakdown';
     breakdown.textContent = `Produkt: ${offer.price === null ? offer.priceText : money(offer.price)} · Dostawa: ${offer.delivery === null ? offer.deliveryText : (offer.delivery === 0 ? 'Darmowa' : money(offer.delivery))}`;
     numbers.append(total, breakdown);
-    if(offer.delivery===null && offer.price!==null){
-      const deliveryLabel=document.createElement('label');deliveryLabel.className='manual-delivery-label';deliveryLabel.textContent='Koszt dostawy (zł)';
+    if(offer.price!==null){
+      const deliveryLabel=document.createElement('label');deliveryLabel.className='manual-delivery-label';deliveryLabel.textContent=offer.delivery===null?'Podaj dostawę (zł)':'Koszt dostawy (zł)';
       const deliveryInput=document.createElement('input');deliveryInput.type='number';deliveryInput.min='0';deliveryInput.max='10000';deliveryInput.step='0.01';deliveryInput.inputMode='decimal';deliveryInput.placeholder='Wpisz koszt';deliveryInput.className='manual-delivery-input';deliveryInput.setAttribute('aria-label',`Koszt dostawy dla ${offer.store}`);
-      if(Number.isFinite(offer.manualDelivery))deliveryInput.value=String(offer.manualDelivery);
+      if(Number.isFinite(offer.manualDelivery))deliveryInput.value=String(offer.manualDelivery);else if(offer.delivery!==null)deliveryInput.value=String(offer.delivery);
       deliveryInput.addEventListener('change',()=>{
         const raw=deliveryInput.value.trim();
         if(raw===''){delete offer.manualDelivery;offer.delivery=null;offer.deliveryText='Koszt dostawy nieznany';offer.total=null;}
