@@ -7,6 +7,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const API_TIMEOUT_MS = 25000;
 const MAX_QUERY_LENGTH = 120;
 const { normalizeOffer, normalizeImmersiveStore } = require('./offers');
+const { annotateOffers } = require('./product-matcher');
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10kb' }));
@@ -96,12 +97,13 @@ app.get('/api/search', async (req, res) => {
 
     // Dedupe the same merchant/product link while retaining distinct stores.
     const seen = new Set();
-    const offers = [...baseOffers, ...expandedOffers].filter(offer => {
+    const dedupedOffers = [...baseOffers, ...expandedOffers].filter(offer => {
       const key = `${offer.store.toLowerCase()}|${offer.link || offer.title.toLowerCase()}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
+    const offers = annotateOffers(q, dedupedOffers);
     offers.sort((a, b) => {
       if (a.total === null && b.total === null) return (a.price ?? Infinity) - (b.price ?? Infinity);
       if (a.total === null) return 1;
@@ -116,6 +118,7 @@ app.get('/api/search', async (req, res) => {
       storeCount: storeNames.length,
       stores: storeNames,
       knownTotalCount: offers.filter(offer => offer.total !== null).length,
+      exactModelMatchCount: offers.filter(offer => offer.exactModelMatch).length,
       expandedProductCount: productsToExpand.length,
       expandedStoreOfferCount: expandedOffers.length,
       expansionFailures: expandedBatches.filter(result => result.status === 'rejected').length,
