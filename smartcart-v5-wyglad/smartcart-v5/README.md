@@ -1,4 +1,4 @@
-# SmartCart — Porównywarka cen 4.0
+# SmartCart 6.0 — Porównywarka cen
 
 Aplikacja webowa porównująca oferty z Google Shopping przez SerpApi. Pokazuje ceny, rozpoznane koszty dostawy, sumę całkowitą, filtry i historię wyszukiwań. Zawiera też koszyk wieloproduktowy, algorytm optymalizacji kombinacji sklepów oraz rozszerzanie list sprzedawców dla produktów.
 
@@ -18,7 +18,7 @@ Aplikacja webowa porównująca oferty z Google Shopping przez SerpApi. Pokazuje 
 
 ## Sprawdzenie
 - `npm run check` sprawdza składnię JavaScript.
-- `npm test` uruchamia 9 testów logiki cen, walut, linków, dostawy i optymalizatora koszyka.
+- `npm test` uruchamia testy logiki cen, walut, linków, dostawy, optymalizatora koszyka i dopasowania modeli.
 - `http://localhost:3000/api/health` sprawdza, czy serwer działa.
 
 ## Funkcje
@@ -62,3 +62,12 @@ Dodatkowe zapytania mogą zużywać limit SerpApi (w praktyce do kilku dodatkowy
 - Wykresy historii cen w przeglądarce (nie są to dane historyczne sprzed instalacji).
 - Ikony sklepów na podstawie domeny oferty i zdjęcia produktów dostarczone przez źródło.
 - Panel różnicy pomiędzy najtańszą i najdroższą znalezioną ofertą; nie należy interpretować go jako gwarantowanej oszczędności na całym rynku.
+
+## Nowości SmartCart 6.0 (w przygotowaniu)
+- Porównanie maksymalnie 5 produktów w osobnej zakładce; zestawienie do 3 ofert dla każdego produktu.
+- Dopasowanie nazw produktów i oznaczeń modelu po stronie serwera.
+- Etykieta dopasowania z wynikiem procentowym pomaga zauważyć możliwe różnice między wariantami.
+- Porównanie i pozostałe ustawienia użytkownika w tej wersji są przechowywane lokalnie w przeglądarce.
+
+### Ograniczenia dopasowania produktów
+Wynik procentowy jest heurystyką podobieństwa tekstu, a nie potwierdzeniem identycznego numeru SKU/EAN. Różnice w pamięci, kolorze, generacji, rozmiarze i zestawie mogą nadal wymagać ręcznej weryfikacji. Nie traktuj etykiety „Model zgodny” jako gwarancji zgodności — sprawdź pełną specyfikację u sprzedawcy.
