@@ -57,3 +57,8 @@
 
 .match-tag{display:inline-block;margin:7px 5px 0 0;padding:3px 8px;border:1px solid #7a663d;border-radius:20px;color:#ffdfa3;background:#332a19;font-size:9px;font-weight:750}
 .match-tag.exact{border-color:#47796a;color:#b5f5df;background:#17352f}
+
+.smart-search-info{margin-top:13px;padding:12px 14px;border:1px solid #47796a;border-radius:12px;background:linear-gradient(110deg,#14352d,#14243a);font-size:11px;color:var(--accent2)}
+.smart-search-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.smart-search-chip{padding:4px 9px;border-radius:20px;border:1px solid #47796a;background:#10251f;color:#c5f8e6;font-size:10px}
+.smart-search-note{margin:8px 0 0;color:var(--warning);font-size:10px}
