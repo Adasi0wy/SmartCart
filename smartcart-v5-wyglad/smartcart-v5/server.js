@@ -67,7 +67,8 @@ app.get('/api/search', async (req, res) => {
   if (q.length < 2 || q.length > MAX_QUERY_LENGTH) {
     return res.status(400).json({ error: `Wpisz nazwę produktu (2–${MAX_QUERY_LENGTH} znaków).` });
   }
-  const intent = interpretQuery(q);\n  const apiKey = process.env.SERPAPI_KEY;
+  const intent = interpretQuery(q);
+  const apiKey = process.env.SERPAPI_KEY;
   if (!apiKey) {
     return res.status(503).json({ error: 'Brakuje klucza SerpApi. Skopiuj .env.example do .env i uzupełnij SERPAPI_KEY.' });
   }
