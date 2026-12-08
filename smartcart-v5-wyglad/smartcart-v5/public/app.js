@@ -22,6 +22,7 @@ const MAX_BASKET_STORES = 15;
 const money = value => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(value);
 const FAVORITES_KEY = 'smartcart-favorites-v1';
 const PRICE_HISTORY_KEY = 'smartcart-price-history-v1';
+const PRICE_ALERTS_KEY = 'smartcart-price-alerts-v1';
 let activeTab = 'offers';
 function safeRead(key, fallback) {
   try { const value = JSON.parse(localStorage.getItem(key) || 'null'); return value ?? fallback; }
@@ -61,6 +62,27 @@ function updateSavings() {
   $('#savingsAmount').textContent=money(saving);
   $('#savingsCaption').textContent=`Różnica między ${money(Math.min(...values))} a ${money(Math.max(...values))}; ${known.length} znalezionych ofert. To nie jest gwarantowana oszczędność względem całego rynku.`;
 }
+function getPriceAlerts(){const value=safeRead(PRICE_ALERTS_KEY,[]);return Array.isArray(value)?value:[];}
+function updateAlertCount(){const el=$('#tabAlertCount');if(el)el.textContent=String(getPriceAlerts().length);}
+function createPriceAlert(){
+  const known=currentOffers.filter(o=>o.total!==null&&!o.unavailable);
+  if(!lastQuery||!known.length){showNotice('Nie ma ofert z potwierdzoną ceną całkowitą, dla których można ustawić alert.');return;}
+  const current=Math.min(...known.map(o=>o.total));
+  const raw=window.prompt(`Najniższa znana cena to ${money(current)}. Przy jakiej cenie mam pokazać alert? Wpisz kwotę w zł.`);
+  if(raw===null)return;const target=Number(String(raw).replace(',','.'));
+  if(!Number.isFinite(target)||target<=0){showNotice('Podaj poprawną kwotę większą od zera.');return;}
+  const alerts=getPriceAlerts();
+  if(alerts.some(a=>a.query.toLowerCase()===lastQuery.toLowerCase()&&a.target===target)){showNotice('Taki alert już istnieje.');return;}
+  alerts.unshift({id:`${Date.now()}-${Math.random().toString(36).slice(2,7)}`,query:lastQuery,target,createdAt:new Date().toISOString(),lastTriggeredAt:null});
+  safeWrite(PRICE_ALERTS_KEY,alerts.slice(0,50));updateAlertCount();renderPriceAlerts();showNotice(`Ustawiono alert dla „${lastQuery}” poniżej ${money(target)}.`);
+}
+function checkPriceAlerts(query,offers){
+  const alerts=getPriceAlerts();let changed=false;const known=offers.filter(o=>o.total!==null&&!o.unavailable);
+  if(!known.length)return;const lowest=Math.min(...known.map(o=>o.total));
+  alerts.forEach(a=>{if(a.query.toLowerCase()===query.toLowerCase()&&lowest<=a.target){a.lastTriggeredAt=new Date().toISOString();a.lastSeenPrice=lowest;changed=true;showNotice(`♢ ALERT CENOWY: ${a.query} kosztuje teraz ${money(lowest)} (próg ${money(a.target)}).`);}});
+  if(changed)safeWrite(PRICE_ALERTS_KEY,alerts);updateAlertCount();
+}
+function renderPriceAlerts(){const target=$('#alertsList');if(!target)return;target.replaceChildren();const alerts=getPriceAlerts();if(!alerts.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Nie masz jeszcze alertów. Wyszukaj produkt i ustaw próg cenowy przy jednej z ofert.';target.append(empty);return;}alerts.forEach(a=>{const card=document.createElement('article');card.className='alert-card';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=a.query;const detail=document.createElement('p');detail.textContent=`Powiadom przy cenie ≤ ${money(a.target)}${a.lastTriggeredAt?` · Ostatnio wykryto ${money(a.lastSeenPrice)} (${new Date(a.lastTriggeredAt).toLocaleString('pl-PL')})`:' · Oczekuje na kolejne wyszukiwanie'}`;info.append(title,detail);const remove=document.createElement('button');remove.type='button';remove.className='remove-basket';remove.textContent='Usuń';remove.addEventListener('click',()=>{safeWrite(PRICE_ALERTS_KEY,getPriceAlerts().filter(x=>x.id!==a.id));renderPriceAlerts();updateAlertCount();});card.append(info,remove);target.append(card);});}
 function updateTabCounts() {
   $('#tabBasketCount').textContent=String(basket.length);
   $('#tabCompareCount').textContent=String(compareItems.length);
@@ -77,6 +99,8 @@ function setTab(tab) {
   if(tab==='compare') renderCompare();
   $('#favoritesView').classList.toggle('hidden',tab!=='favorites');
   $('#priceHistoryView').classList.toggle('hidden',tab!=='history');
+  $('#alertsView').classList.toggle('hidden',tab!=='alerts');
+  if(tab==='alerts') renderPriceAlerts();
   if(tab==='favorites') renderFavorites();
   if(tab==='history') renderPriceHistory();
 }
@@ -266,6 +290,7 @@ function render() {
       const link = document.createElement('a'); link.className = 'open-link'; link.href = offer.link;
       link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Otwórz ofertę ↗'; numbers.append(link);
     }
+    const alertButton=document.createElement('button');alertButton.type='button';alertButton.className='favorite-toggle';alertButton.textContent='♢ Ustaw alert cenowy';alertButton.addEventListener('click',createPriceAlert);numbers.append(alertButton);
     const favoriteButton=document.createElement('button');
     favoriteButton.type='button';favoriteButton.className='favorite-toggle';
     favoriteButton.textContent=isFavorite(offer)?'♥ Zapisano':'♡ Ulubione';
@@ -392,6 +417,7 @@ async function search(rawQuery) {
     if (!response.ok) throw new Error(data.error || `Błąd serwera (${response.status}).`);
     currentOffers = Array.isArray(data.offers) ? data.offers : [];
     recordPriceHistory(q,currentOffers);
+    checkPriceAlerts(q,currentOffers);
     const intent=data.interpretedQuery||{};
     const smartInfo=$('#smartSearchInfo');
     const summary=Array.isArray(intent.summary)?intent.summary:[];
@@ -441,6 +467,7 @@ updateTabCounts();
 renderCompare();
 document.querySelectorAll('.main-tab').forEach(tab=>tab.addEventListener('click',()=>setTab(tab.dataset.tab)));
 renderFavorites();
+updateAlertCount();
 
 // Umożliwia uruchomienie wyszukiwania z poziomu konsoli tylko do diagnostyki.
 window.smartCartSearch = search;
