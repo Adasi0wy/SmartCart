@@ -64,3 +64,5 @@
 .smart-search-note{margin:8px 0 0;color:var(--warning);font-size:10px}
 
 .match-reasons{margin:6px 0 0;color:var(--muted);font-size:10px;line-height:1.4}
+
+.alerts-list{display:grid;gap:10px}.alert-card{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.alert-card p{margin:5px 0 0;color:var(--muted);font-size:12px}.alert-card strong{font-size:14px}.favorite-toggle{margin:4px 4px 0 0;padding:7px 10px;background:#263750;color:#dce7f5;font-size:10px}.favorite-toggle:hover{background:#344c6b}
