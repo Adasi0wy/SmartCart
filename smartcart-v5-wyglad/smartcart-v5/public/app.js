@@ -249,6 +249,13 @@ function render() {
     if(favicon){const logo=document.createElement('img');logo.src=favicon;logo.alt='';logo.className='store-logo';logo.loading='lazy';logo.onerror=()=>logo.remove();storeLine.append(logo);}
     storeLine.append(store);details.append(storeLine, availability);
     if (isBest) { const tag = document.createElement('span'); tag.className = 'best-tag'; tag.textContent = 'NAJTANIEJ Z DOSTAWĄ'; details.append(tag); }
+    if (offer.matchLabel) {
+      const matchTag=document.createElement('span');
+      matchTag.className='match-tag'+(offer.exactModelMatch?' exact':'');
+      matchTag.textContent=`${offer.matchLabel} · ${offer.matchScore}%`;
+      matchTag.title='Automatyczna ocena podobieństwa nazwy. Przed zakupem sprawdź pełny model, pamięć, kolor i wariant.';
+      details.append(matchTag);
+    }
     const numbers = document.createElement('div'); numbers.className = 'numbers';
     const total = document.createElement('strong'); total.className = `total${offer.total === null ? ' unknown' : ''}`;
     total.textContent = offer.total === null ? 'Nieznana suma' : money(offer.total);
@@ -385,7 +392,7 @@ async function search(rawQuery) {
     if (!response.ok) throw new Error(data.error || `Błąd serwera (${response.status}).`);
     currentOffers = Array.isArray(data.offers) ? data.offers : [];
     recordPriceHistory(q,currentOffers);
-    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów dla „${data.query}”. Rozszerzono oferty ${data.expandedProductCount || 0} produktów o dodatkowych sprzedawców.`;
+    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów dla „${data.query}”. ${data.exactModelMatchCount || 0} ofert ma zgodne rozpoznane oznaczenia modelu. Ocena dopasowania jest orientacyjna.`;
     const coverage = $('#storeCoverage');
     coverage.textContent = data.stores && data.stores.length ? `Sklepy znalezione w tej sesji: ${data.stores.join(' · ')}` : '';
     coverage.classList.toggle('hidden', !(data.stores && data.stores.length));
