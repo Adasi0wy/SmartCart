@@ -392,7 +392,22 @@ async function search(rawQuery) {
     if (!response.ok) throw new Error(data.error || `Błąd serwera (${response.status}).`);
     currentOffers = Array.isArray(data.offers) ? data.offers : [];
     recordPriceHistory(q,currentOffers);
-    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów dla „${data.query}”. ${data.exactModelMatchCount || 0} ofert ma zgodne rozpoznane oznaczenia modelu. Ocena dopasowania jest orientacyjna.`;
+    const intent=data.interpretedQuery||{};
+    const smartInfo=$('#smartSearchInfo');
+    const summary=Array.isArray(intent.summary)?intent.summary:[];
+    smartInfo.replaceChildren();
+    if(summary.length){
+      const label=document.createElement('strong');label.textContent='Smart Search rozpoznał:';
+      const chips=document.createElement('div');chips.className='smart-search-chips';
+      summary.forEach(value=>{const chip=document.createElement('span');chip.className='smart-search-chip';chip.textContent=value;chips.append(chip);});
+      smartInfo.append(label,chips);smartInfo.classList.remove('hidden');
+    }else{smartInfo.classList.add('hidden');}
+    if(intent.corrections?.length){
+      const note=document.createElement('p');note.className='smart-search-note';
+      note.textContent='Możliwa korekta: '+intent.corrections.map(x=>`${x.from} → ${x.to}`).join(', ');
+      smartInfo.append(note);
+    }
+    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów. Smart Search ocenił zgodność ${data.exactModelMatchCount || 0} ofert z oznaczeniem modelu. Ranking uwzględnia trafność, budżet i cenę z dostawą.`;
     const coverage = $('#storeCoverage');
     coverage.textContent = data.stores && data.stores.length ? `Sklepy znalezione w tej sesji: ${data.stores.join(' · ')}` : '';
     coverage.classList.toggle('hidden', !(data.stores && data.stores.length));
@@ -403,7 +418,7 @@ async function search(rawQuery) {
     if (!currentOffers.length) showNotice('Nie znaleziono ofert. Spróbuj wpisać dokładniejszą nazwę lub numer modelu.');
     saveHistory(q); updateSummary(); updateSavings(); render();
   } catch (error) {
-    currentOffers = []; resultsEl.replaceChildren(); statusEl.textContent = 'Wyszukiwanie nie powiodło się.'; $('#storeCoverage').classList.add('hidden');
+    currentOffers = []; resultsEl.replaceChildren(); statusEl.textContent = 'Wyszukiwanie nie powiodło się.'; $('#storeCoverage').classList.add('hidden'); $('#smartSearchInfo').classList.add('hidden');
     showNotice(error.message || 'Wystąpił nieznany błąd.');
   } finally {
     button.disabled = false; button.innerHTML = 'Szukaj ofert <span>→</span>';
