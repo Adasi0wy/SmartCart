@@ -1,0 +1,12 @@
+{
+  "name": "SmartCart — inteligentna porównywarka cen",
+  "short_name": "SmartCart",
+  "description": "Porównuj ceny produktów i planuj zakupy.",
+  "lang": "pl-PL",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "icons": []
+}
