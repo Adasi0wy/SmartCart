@@ -246,6 +246,12 @@ function updateSummary() {
   $('#bestStore').textContent = complete.length ? complete[0].store : '—';
   $('#knownCount').textContent = `${complete.length} / ${currentOffers.length}`;
 }
+function calculateOfferTotal(offer, deliveryCost) {
+  const amount=Number(deliveryCost);
+  if(offer.price===null||!Number.isFinite(amount)||amount<0||amount>10000)return null;
+  return Math.round((offer.price+amount)*100)/100;
+}
+
 function render() {
   const offers = filteredOffers();
   resultsEl.replaceChildren();
@@ -282,10 +288,23 @@ function render() {
     }
     const numbers = document.createElement('div'); numbers.className = 'numbers';
     const total = document.createElement('strong'); total.className = `total${offer.total === null ? ' unknown' : ''}`;
-    total.textContent = offer.total === null ? 'Nieznana suma' : money(offer.total);
+    total.textContent = offer.total === null ? 'Uzupełnij dostawę' : money(offer.total);
     const breakdown = document.createElement('p'); breakdown.className = 'breakdown';
     breakdown.textContent = `Produkt: ${offer.price === null ? offer.priceText : money(offer.price)} · Dostawa: ${offer.delivery === null ? offer.deliveryText : (offer.delivery === 0 ? 'Darmowa' : money(offer.delivery))}`;
     numbers.append(total, breakdown);
+    if(offer.delivery===null && offer.price!==null){
+      const deliveryLabel=document.createElement('label');deliveryLabel.className='manual-delivery-label';deliveryLabel.textContent='Koszt dostawy (zł)';
+      const deliveryInput=document.createElement('input');deliveryInput.type='number';deliveryInput.min='0';deliveryInput.max='10000';deliveryInput.step='0.01';deliveryInput.inputMode='decimal';deliveryInput.placeholder='Wpisz koszt';deliveryInput.className='manual-delivery-input';deliveryInput.setAttribute('aria-label',`Koszt dostawy dla ${offer.store}`);
+      if(Number.isFinite(offer.manualDelivery))deliveryInput.value=String(offer.manualDelivery);
+      deliveryInput.addEventListener('change',()=>{
+        const raw=deliveryInput.value.trim();
+        if(raw===''){delete offer.manualDelivery;offer.delivery=null;offer.deliveryText='Koszt dostawy nieznany';offer.total=null;}
+        else {const amount=Number(raw.replace(',','.'));if(!Number.isFinite(amount)||amount<0||amount>10000){showNotice('Wpisz koszt dostawy od 0 do 10 000 zł.');deliveryInput.value='';return;}
+          offer.manualDelivery=amount;offer.delivery=amount;offer.deliveryText=amount===0?'Darmowa dostawa':money(amount);offer.total=calculateOfferTotal(offer,amount);}
+        render();updateSummary();updateSavings();
+      });
+      deliveryLabel.append(deliveryInput);numbers.append(deliveryLabel);
+    }
     if (offer.link) {
       const link = document.createElement('a'); link.className = 'open-link'; link.href = offer.link;
       link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Otwórz ofertę ↗'; numbers.append(link);
