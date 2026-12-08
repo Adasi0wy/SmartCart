@@ -8,6 +8,7 @@ const API_TIMEOUT_MS = 25000;
 const MAX_QUERY_LENGTH = 120;
 const { normalizeOffer, normalizeImmersiveStore } = require('./offers');
 const { annotateOffers } = require('./product-matcher');
+const { interpretQuery, rankOffers } = require('./smart-search');
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10kb' }));
@@ -66,7 +67,7 @@ app.get('/api/search', async (req, res) => {
   if (q.length < 2 || q.length > MAX_QUERY_LENGTH) {
     return res.status(400).json({ error: `Wpisz nazwę produktu (2–${MAX_QUERY_LENGTH} znaków).` });
   }
-  const apiKey = process.env.SERPAPI_KEY;
+  const intent = interpretQuery(q);\n  const apiKey = process.env.SERPAPI_KEY;
   if (!apiKey) {
     return res.status(503).json({ error: 'Brakuje klucza SerpApi. Skopiuj .env.example do .env i uzupełnij SERPAPI_KEY.' });
   }
@@ -77,7 +78,7 @@ app.get('/api/search', async (req, res) => {
   const timeout = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
     const data = await serpApiRequest({
-      engine: 'google_shopping', q, api_key: apiKey, gl: 'pl', hl: 'pl', location: 'Poland'
+      engine: 'google_shopping', q: intent.searchQuery, api_key: apiKey, gl: 'pl', hl: 'pl', location: 'Poland'
     }, controller.signal);
     const shoppingResults = Array.isArray(data.shopping_results) ? data.shopping_results : [];
     const baseOffers = shoppingResults.map(normalizeOffer).filter(offer => offer.title);
