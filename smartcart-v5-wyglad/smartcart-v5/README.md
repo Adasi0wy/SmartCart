@@ -82,3 +82,10 @@ Moduł `smart-search.js` lokalnie analizuje zapytania w języku naturalnym:
 - pokazuje w interfejsie, jakie parametry zostały rozpoznane oraz dlaczego oferta otrzymała wyższą pozycję.
 
 To lokalny system reguł i heurystyk, a nie duży model językowy. Wynik zgodności nie potwierdza identycznego SKU/EAN. Kategorie i słownik korekt są ograniczone; nieznane sformułowania mogą nie zostać rozpoznane. Oferty z nieznaną dostawą nie mogą być pewnie ocenione względem budżetu całkowitego.
+
+
+## SmartCart 6.1 — Price Radar i PWA
+- Alerty cenowe zapisywane lokalnie w przeglądarce; próg jest sprawdzany podczas kolejnego wyszukiwania tego samego zapytania.
+- Alerty nie działają w tle, nie wysyłają e-maili i nie gwarantują monitorowania cen bez otwarcia aplikacji.
+- Podstawowa obsługa PWA: manifest, rejestracja service workera i cache statycznego interfejsu do trybu offline. Wyszukiwanie ofert wymaga internetu i działającego API.
+- Dane alertów, historii, ulubionych i porównania pozostają na urządzeniu; konta i synchronizacja między urządzeniami nie są jeszcze wdrożone.
