@@ -71,3 +71,14 @@ Dodatkowe zapytania mogą zużywać limit SerpApi (w praktyce do kilku dodatkowy
 
 ### Ograniczenia dopasowania produktów
 Wynik procentowy jest heurystyką podobieństwa tekstu, a nie potwierdzeniem identycznego numeru SKU/EAN. Różnice w pamięci, kolorze, generacji, rozmiarze i zestawie mogą nadal wymagać ręcznej weryfikacji. Nie traktuj etykiety „Model zgodny” jako gwarancji zgodności — sprawdź pełną specyfikację u sprzedawcy.
+
+## Smart Search — inteligentne wyszukiwanie
+Moduł `smart-search.js` lokalnie analizuje zapytania w języku naturalnym:
+- rozpoznaje wybrane kategorie (telefony, laptopy, komputery, podzespoły, monitory, peryferia, telewizory i konsole);
+- wyciąga jawny budżet, pojemność, pamięć RAM, częstotliwość odświeżania i wybrane kolory;
+- koryguje wybrane, znane literówki bez zmieniania tokenów zawierających cyfry;
+- usuwa z zapytania wyszukiwawczego wyrażenie budżetu, ale zachowuje numery modeli i parametry;
+- porządkuje oferty według zgodności tekstowej, budżetu i ceny całkowitej, jeśli jest znana;
+- pokazuje w interfejsie, jakie parametry zostały rozpoznane oraz dlaczego oferta otrzymała wyższą pozycję.
+
+To lokalny system reguł i heurystyk, a nie duży model językowy. Wynik zgodności nie potwierdza identycznego SKU/EAN. Kategorie i słownik korekt są ograniczone; nieznane sformułowania mogą nie zostać rozpoznane. Oferty z nieznaną dostawą nie mogą być pewnie ocenione względem budżetu całkowitego.
