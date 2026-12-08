@@ -43,3 +43,14 @@
 .history-chart-card svg{display:block;width:100%;height:auto;margin:8px 0;background:linear-gradient(180deg,#172b3b,#111d2d);border-radius:10px}
 .history-chart-card p{margin:0}
 @media(max-width:720px){.main-tabs{margin-top:16px}.main-tab{padding:9px 11px}.favorite-card{grid-template-columns:48px minmax(0,1fr)}.favorite-image{width:48px;height:48px}.favorite-actions{grid-column:2;justify-content:flex-start}.savings-panel strong{font-size:22px}}
+
+.compare-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:14px 0}
+.compare-card{padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--panel);min-width:0}
+.compare-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.compare-card-head strong{font-size:13px;overflow-wrap:anywhere}
+.compare-meta{font-size:11px;color:var(--accent2);margin:10px 0}
+.compare-offers{display:grid;gap:7px}
+.compare-offer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--line);font-size:11px}
+.compare-offer-row span{color:var(--muted);overflow-wrap:anywhere}
+.compare-offer-row strong{white-space:nowrap}
+.compare-offer-row a{grid-column:1/-1;color:var(--accent);text-decoration:none;font-size:10px}
