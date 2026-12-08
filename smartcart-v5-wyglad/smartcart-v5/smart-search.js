@@ -80,7 +80,7 @@ function interpretQuery(raw) {
   const category=detectCategory(corrected);
   const budget=parseBudget(original);
   const attributes=extractAttributes(original);
-  const searchTokens=correctedTokens.filter(token=>!STOP_WORDS.has(token)&&!/^(?:do|ponizej|max|maksymalnie|budzet)$/.test(token)&&!/^\d+(?:[.,]\d+)?$/.test(token));
+  const searchTokens=correctedTokens.filter(token=>!STOP_WORDS.has(token)&&!/^(?:do|ponizej|max|maksymalnie|budzet)$/.test(token)&&!(budget!==null&&Number(token.replace(',','.'))===budget));
   const searchQuery=searchTokens.join(' ').slice(0,120)||original;
   const corrections=[];
   normalized.split(' ').forEach((token,index)=>{if(correctedTokens[index]!==token) corrections.push({from:token,to:correctedTokens[index]});});
@@ -115,7 +115,7 @@ function rankOffers(offers,intent) {
       const title=normalize(offer.title);
       const raw=normalize(offer.title);
       const needle=normalize(String(attr.value));
-      if(needle && raw.replace(/\\s/g,'').includes(needle.replace(/\\s/g,''))){score=Math.min(100,score+8);reasons.push(`zgodny parametr: ${attr.label}`);}
+      if(needle && raw.replace(/\s/g,'').includes(needle.replace(/\s/g,''))){score=Math.min(100,score+8);reasons.push(`zgodny parametr: ${attr.label}`);}
     }
     let withinBudget=null;
     if(intent.budget!==null&&intent.budget!==undefined&&offer.total!==null){
