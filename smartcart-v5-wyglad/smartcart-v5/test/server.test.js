@@ -209,3 +209,59 @@ test('etykieta dopasowania odróżnia zgodny model od samej nazwy', () => {
   assert.equal(getComparisonMatchLabel({ exactModelMatch: false, matchScore: 50 }), 'Sprawdź wariant');
   assert.equal(getComparisonMatchLabel({}), 'Dopasowanie nieznane');
 });
+
+
+const { extractSpecs, compareSpecs, median, analyzeOffers } = require('../public/intelligence');
+
+test('wyciąga podstawowe parametry techniczne z nazwy produktu', () => {
+  const specs = extractSpecs('Laptop Ryzen 7 8845HS RTX 4060 16GB RAM 1TB SSD 165Hz');
+  assert.equal(specs.cpu, 'Ryzen 7 8845HS');
+  assert.equal(specs.gpu, 'RTX 4060');
+  assert.equal(specs.ram, '16GB RAM');
+  assert.equal(specs.storage, '1TB');
+  assert.equal(specs.refreshRate, '165Hz');
+});
+
+test('wykrywa różnicę w modelu GPU i brak parametru w opisie', () => {
+  const result = compareSpecs('Laptop RTX 5070 32GB RAM 1TB SSD', 'Laptop RTX 5060 32GB RAM');
+  assert.equal(result.conflicts[0].key, 'gpu');
+  assert.equal(result.matched.includes('ram'), true);
+  assert.equal(result.missing.includes('storage'), true);
+});
+
+test('nie myli samej pamięci RAM z pojemnością dysku', () => {
+  const specs = extractSpecs('Kingston Fury 32GB DDR5 6000');
+  assert.equal(specs.ram, '32GB DDR5');
+  assert.equal(specs.storage, undefined);
+});
+
+test('wylicza medianę i nie tworzy sygnału ceny bez trzech zgodnych modeli', () => {
+  assert.equal(median([100, 80, 120, 90]), 95);
+  const offers = analyzeOffers('produkt', [
+    { title: 'Produkt X', total: 100, matchScore: 90, exactModelMatch: true },
+    { title: 'Produkt X', total: 80, matchScore: 90, exactModelMatch: true }
+  ]);
+  assert.equal(offers.some(offer => offer.intelligence.priceSignal), false);
+});
+
+test('sygnalizuje cenę wyraźnie poniżej mediany tylko dla zgodnego modelu', () => {
+  const offers = analyzeOffers('RTX 5070 1TB', [
+    { title: 'RTX 5070 1TB', total: 1000, matchScore: 95, exactModelMatch: true },
+    { title: 'RTX 5070 1TB', total: 1000, matchScore: 95, exactModelMatch: true },
+    { title: 'RTX 5070 1TB', total: 1000, matchScore: 95, exactModelMatch: true },
+    { title: 'RTX 5070 1TB', total: 700, matchScore: 95, exactModelMatch: true },
+    { title: 'RTX 5060 1TB', total: 300, matchScore: 40, exactModelMatch: false }
+  ]);
+  assert.equal(offers.find(offer => offer.total === 700).intelligence.priceSignal.type, 'low');
+  assert.equal(offers.find(offer => offer.total === 300).intelligence.priceSignal, undefined);
+  assert.match(offers.find(offer => offer.total === 700).intelligence.priceSignal.detail, /nie dowodzi oszustwa/);
+});
+
+test('ocena jakości nie zastępuje ani nie zmienia ceny źródłowej', () => {
+  const [offer] = analyzeOffers('Samsung 990 PRO 2TB', [
+    { title: 'Samsung 990 PRO 2TB SSD', price: 500, total: 510, matchScore: 95, exactModelMatch: true }
+  ]);
+  assert.equal(offer.price, 500);
+  assert.equal(offer.total, 510);
+  assert.ok(offer.intelligence.qualityScore >= 0 && offer.intelligence.qualityScore <= 100);
+});
