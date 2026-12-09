@@ -1,5 +1,5 @@
-const CACHE_NAME = 'smartcart-shell-v3';
-const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/basket-optimizer.js', '/comparison.js', '/manifest.webmanifest'];
+const CACHE_NAME = 'smartcart-shell-v4';
+const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/basket-optimizer.js', '/comparison.js', '/intelligence.js', '/manifest.webmanifest'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
