@@ -513,6 +513,34 @@ $('#optimizeBasket').addEventListener('click', optimizeBasket);
 $('#clearCompare').addEventListener('click',()=>{compareItems=[];safeWrite('smartcart-compare-v1',compareItems);renderCompare();updateTabCounts();});
 $('#clearBasket').addEventListener('click', () => { basket=[]; renderBasket(); });
 
+let intelligenceLoadPromise = null;
+
+async function ensureIntelligenceLoaded() {
+  if (window.SmartCartIntelligence && typeof window.SmartCartIntelligence.analyzeOffers === 'function') {
+    return window.SmartCartIntelligence;
+  }
+  if (!intelligenceLoadPromise) {
+    intelligenceLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = '/intelligence.js?v=9.0.2&recovery=1';
+      script.async = true;
+      script.onload = () => {
+        if (window.SmartCartIntelligence && typeof window.SmartCartIntelligence.analyzeOffers === 'function') {
+          resolve(window.SmartCartIntelligence);
+        } else {
+          reject(new Error('Moduł analizy został pobrany, ale nie udostępnił funkcji analyzeOffers.'));
+        }
+      };
+      script.onerror = () => reject(new Error('Nie udało się pobrać modułu analizy /intelligence.js. Sprawdź dostępność pliku na serwerze.'));
+      document.head.appendChild(script);
+    }).catch(error => {
+      intelligenceLoadPromise = null;
+      throw error;
+    });
+  }
+  return intelligenceLoadPromise;
+}
+
 async function search(rawQuery) {
   const requestId = ++searchSequence;
   const q = String(rawQuery || '').trim().replace(/\s+/g, ' ');
@@ -527,7 +555,8 @@ async function search(rawQuery) {
     const data = await response.json().catch(() => ({}));
     if (requestId !== searchSequence) return;
     if (!response.ok) throw new Error(data.error || `Błąd serwera (${response.status}).`);
-    currentOffers = window.SmartCartIntelligence.analyzeOffers(q, Array.isArray(data.offers) ? data.offers : []);
+    const intelligence = await ensureIntelligenceLoaded();
+    currentOffers = intelligence.analyzeOffers(q, Array.isArray(data.offers) ? data.offers : []);
     recordPriceHistory(q,currentOffers);
     checkPriceAlerts(q,currentOffers);
     const intent=data.interpretedQuery||{};
