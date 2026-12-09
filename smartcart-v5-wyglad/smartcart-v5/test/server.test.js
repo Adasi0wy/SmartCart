@@ -265,3 +265,34 @@ test('ocena jakości nie zastępuje ani nie zmienia ceny źródłowej', () => {
   assert.equal(offer.total, 510);
   assert.ok(offer.intelligence.qualityScore >= 0 && offer.intelligence.qualityScore <= 100);
 });
+
+test('rozpoznaje kategorię i porównuje parametry wędzisk', () => {
+  const result = compareSpecs('wędka spinningowa 2,7m 10-30g carbon', 'Wędzisko spinning 2,7m 10-30g carbon');
+  assert.equal(result.category.id, 'fishing_rod');
+  assert.equal(result.matched.length, 3);
+  assert.equal(result.conflicts.length, 0);
+});
+test('wykrywa różnice rozmiaru butów i brak materiału', () => {
+  const result = compareSpecs('buty do biegania rozmiar 42 mesh', 'Buty running EU 43');
+  assert.equal(result.category.id, 'shoes');
+  assert.ok(result.conflicts.some(item => item.key === 'size'));
+  assert.ok(result.missing.includes('material'));
+});
+test('porównuje parametry opon, lodówek i monitorów według kategorii', () => {
+  const tire = compareSpecs('opona 205/55 R16 zimowa', 'Opona 205/60 R16 letnia');
+  assert.equal(tire.category.id, 'tire');
+  assert.ok(tire.conflicts.some(item => item.key === 'tireSize'));
+  assert.ok(tire.conflicts.some(item => item.key === 'season'));
+  const fridge = compareSpecs('lodówka 300l no frost 38db', 'Lodówka 300 l No Frost 38 dB');
+  assert.equal(fridge.category.id, 'fridge');
+  assert.equal(fridge.matched.length, 3);
+  const monitor = compareSpecs('monitor 27 cali 144hz IPS', 'Monitor 27 inch 165Hz IPS');
+  assert.equal(monitor.category.id, 'monitor');
+  assert.ok(monitor.conflicts.some(item => item.key === 'refreshRate'));
+});
+test('nie uznaje brakującego parametru w tytule za konflikt', () => {
+  const result = compareSpecs('kołowrotek 3000 5.2:1 7 łożysk', 'Kołowrotek spinningowy 3000');
+  assert.equal(result.conflicts.length, 0);
+  assert.ok(result.missing.includes('gearRatio'));
+  assert.ok(result.missing.includes('bearings'));
+});
