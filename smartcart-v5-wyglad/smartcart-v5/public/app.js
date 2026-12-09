@@ -400,6 +400,30 @@ function render() {
       const link = document.createElement('a'); link.className = 'open-link'; link.href = offer.link;
       link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Otwórz ofertę ↗'; numbers.append(link);
     }
+    const detailsButton=document.createElement('button');
+    detailsButton.type='button'; detailsButton.className='favorite-toggle'; detailsButton.textContent='⌕ Analizuj szczegóły strony';
+    detailsButton.addEventListener('click',async()=>{
+      detailsButton.disabled=true; detailsButton.textContent='Analizuję stronę…';
+      try {
+        const response=await fetch('/api/product-details?url='+encodeURIComponent(offer.link));
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok) throw new Error(data.error||'Nie udało się odczytać strony.');
+        offer.pageDetails=data;
+        const panel=document.createElement('div'); panel.className='intelligence-specs';
+        const heading=document.createElement('strong'); heading.textContent='Dane odczytane ze strony:';
+        panel.append(heading);
+        const fields=[['Nazwa',data.title],['Marka',data.brand],['Model',data.model],['SKU / GTIN',data.sku],['Opis',data.description],['Cena na stronie',data.price?(data.price+' '+(data.currency||'')):''],['Dostępność',data.availability]];
+        fields.filter(item=>item[1]).forEach(([label,value])=>{const line=document.createElement('p');line.textContent=label+': '+value;panel.append(line);});
+        (data.attributes||[]).forEach(item=>{const line=document.createElement('p');line.textContent=item.name+': '+item.value;panel.append(line);});
+        const old=details.querySelector('.product-page-details'); if(old) old.remove();
+        panel.classList.add('product-page-details'); details.append(panel);
+        detailsButton.textContent='✓ Szczegóły odczytane';
+      } catch(error) {
+        showNotice('Nie udało się przeanalizować strony: '+error.message);
+        detailsButton.disabled=false; detailsButton.textContent='⌕ Spróbuj ponownie';
+      }
+    });
+    numbers.append(detailsButton);
     const alertButton=document.createElement('button');alertButton.type='button';alertButton.className='favorite-toggle';alertButton.textContent='♢ Ustaw alert cenowy';alertButton.addEventListener('click',createPriceAlert);numbers.append(alertButton);
     const favoriteButton=document.createElement('button');
     favoriteButton.type='button';favoriteButton.className='favorite-toggle';
