@@ -400,6 +400,30 @@ function render() {
       const link = document.createElement('a'); link.className = 'open-link'; link.href = offer.link;
       link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Otwórz ofertę ↗'; numbers.append(link);
     }
+    const detailsButton=document.createElement('button');
+    detailsButton.type='button'; detailsButton.className='favorite-toggle'; detailsButton.textContent='⌕ Analizuj szczegóły strony';
+    detailsButton.addEventListener('click',async()=>{
+      detailsButton.disabled=true; detailsButton.textContent='Analizuję stronę…';
+      try {
+        const response=await fetch('/api/product-details?url='+encodeURIComponent(offer.link));
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok) throw new Error(data.error||'Nie udało się odczytać strony.');
+        offer.pageDetails=data;
+        const panel=document.createElement('div'); panel.className='intelligence-specs';
+        const heading=document.createElement('strong'); heading.textContent='Dane odczytane ze strony:';
+        panel.append(heading);
+        const fields=[['Nazwa',data.title],['Marka',data.brand],['Model',data.model],['SKU / GTIN',data.sku],['Opis',data.description],['Cena na stronie',data.price?(data.price+' '+(data.currency||'')):''],['Dostępność',data.availability]];
+        fields.filter(item=>item[1]).forEach(([label,value])=>{const line=document.createElement('p');line.textContent=label+': '+value;panel.append(line);});
+        (data.attributes||[]).forEach(item=>{const line=document.createElement('p');line.textContent=item.name+': '+item.value;panel.append(line);});
+        const old=details.querySelector('.product-page-details'); if(old) old.remove();
+        panel.classList.add('product-page-details'); details.append(panel);
+        detailsButton.textContent='✓ Szczegóły odczytane';
+      } catch(error) {
+        showNotice('Nie udało się przeanalizować strony: '+error.message);
+        detailsButton.disabled=false; detailsButton.textContent='⌕ Spróbuj ponownie';
+      }
+    });
+    numbers.append(detailsButton);
     const alertButton=document.createElement('button');alertButton.type='button';alertButton.className='favorite-toggle';alertButton.textContent='♢ Ustaw alert cenowy';alertButton.addEventListener('click',createPriceAlert);numbers.append(alertButton);
     const favoriteButton=document.createElement('button');
     favoriteButton.type='button';favoriteButton.className='favorite-toggle';
@@ -513,6 +537,34 @@ $('#optimizeBasket').addEventListener('click', optimizeBasket);
 $('#clearCompare').addEventListener('click',()=>{compareItems=[];safeWrite('smartcart-compare-v1',compareItems);renderCompare();updateTabCounts();});
 $('#clearBasket').addEventListener('click', () => { basket=[]; renderBasket(); });
 
+let intelligenceLoadPromise = null;
+
+async function ensureIntelligenceLoaded() {
+  if (window.SmartCartIntelligence && typeof window.SmartCartIntelligence.analyzeOffers === 'function') {
+    return window.SmartCartIntelligence;
+  }
+  if (!intelligenceLoadPromise) {
+    intelligenceLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = '/intelligence.js?v=9.0.2&recovery=1';
+      script.async = true;
+      script.onload = () => {
+        if (window.SmartCartIntelligence && typeof window.SmartCartIntelligence.analyzeOffers === 'function') {
+          resolve(window.SmartCartIntelligence);
+        } else {
+          reject(new Error('Moduł analizy został pobrany, ale nie udostępnił funkcji analyzeOffers.'));
+        }
+      };
+      script.onerror = () => reject(new Error('Nie udało się pobrać modułu analizy /intelligence.js. Sprawdź dostępność pliku na serwerze.'));
+      document.head.appendChild(script);
+    }).catch(error => {
+      intelligenceLoadPromise = null;
+      throw error;
+    });
+  }
+  return intelligenceLoadPromise;
+}
+
 async function search(rawQuery) {
   const requestId = ++searchSequence;
   const q = String(rawQuery || '').trim().replace(/\s+/g, ' ');
@@ -527,7 +579,8 @@ async function search(rawQuery) {
     const data = await response.json().catch(() => ({}));
     if (requestId !== searchSequence) return;
     if (!response.ok) throw new Error(data.error || `Błąd serwera (${response.status}).`);
-    currentOffers = window.SmartCartIntelligence.analyzeOffers(q, Array.isArray(data.offers) ? data.offers : []);
+    const intelligence = await ensureIntelligenceLoaded();
+    currentOffers = intelligence.analyzeOffers(q, Array.isArray(data.offers) ? data.offers : []);
     recordPriceHistory(q,currentOffers);
     checkPriceAlerts(q,currentOffers);
     const intent=data.interpretedQuery||{};

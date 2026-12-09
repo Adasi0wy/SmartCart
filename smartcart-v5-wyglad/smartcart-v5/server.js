@@ -15,6 +15,7 @@ const rateBuckets = new Map();
 const { normalizeOffer, normalizeImmersiveStore } = require('./offers');
 const { annotateOffers } = require('./product-matcher');
 const { interpretQuery, rankOffers } = require('./smart-search');
+const { fetchProductDetails } = require('./product-details');
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -97,6 +98,18 @@ async function fetchMoreSellers(product, apiKey, signal, maxPages) {
   }
   return sellers;
 }
+
+app.get('/api/product-details', async (req, res) => {
+  try {
+    const url = String(req.query.url || '');
+    if (url.length > 2048) return res.status(400).json({ error: 'Adres oferty jest zbyt długi.' });
+    const details = await fetchProductDetails(url);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.json(details);
+  } catch (error) {
+    res.status(422).json({ error: error.message || 'Nie udało się odczytać szczegółów produktu.' });
+  }
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({
