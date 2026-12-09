@@ -147,3 +147,23 @@ test('wyciąga budżet tylko z jawnej kwoty granicznej', () => {
   assert.equal(parseBudget('telefon do 1500 zł'),1500);
   assert.equal(parseBudget('Samsung S24 256 GB'),null);
 });
+
+
+const { checkRateLimit, getCached, setCached } = require('../server');
+
+test('ogranicza serię zapytań z jednego źródła', () => {
+  const key = 'test-rate-limit-' + Date.now();
+  for (let i = 0; i < 30; i += 1) assert.equal(checkRateLimit(key, 1000).allowed, true);
+  assert.equal(checkRateLimit(key, 1000).allowed, false);
+});
+
+test('cache wyszukiwania zwraca kopię danych i wygasa po TTL', () => {
+  const key = 'test-cache-' + Date.now();
+  const value = { offers: [{ price: 123 }] };
+  setCached(key, value, 1000);
+  const cached = getCached(key, 1001);
+  assert.deepEqual(cached, value);
+  cached.offers[0].price = 999;
+  assert.equal(getCached(key, 1002).offers[0].price, 123);
+  assert.equal(getCached(key, 46_001), null);
+});
