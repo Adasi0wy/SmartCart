@@ -128,27 +128,74 @@ function renderCompare() {
     empty.textContent='Nie dodano jeszcze produktów. Wróć do Ofert, wyszukaj produkt i kliknij „Porównaj”.';
     target.append(empty); return;
   }
-  compareItems.forEach((item, index) => {
+
+  const summaries = compareItems.map(item => ({ item, summary: window.SmartCartComparison.summarizeComparison(item) }));
+  const overview = document.createElement('div');
+  overview.className = 'compare-overview';
+  const metrics = [
+    ['Porównywane wyszukiwania', String(summaries.length)],
+    ['Znalezione oferty', String(summaries.reduce((sum, entry) => sum + entry.summary.offerCount, 0))],
+    ['Oferty z pełnym kosztem', String(summaries.reduce((sum, entry) => sum + entry.summary.knownTotalCount, 0))]
+  ];
+  metrics.forEach(([label, value]) => {
+    const metric = document.createElement('div'); metric.className = 'compare-metric';
+    const caption = document.createElement('span'); caption.textContent = label;
+    const strong = document.createElement('strong'); strong.textContent = value;
+    metric.append(caption, strong); overview.append(metric);
+  });
+  target.append(overview);
+
+  summaries.forEach(({item, summary}, index) => {
     const card=document.createElement('article'); card.className='compare-card';
     const head=document.createElement('div'); head.className='compare-card-head';
-    const title=document.createElement('strong'); title.textContent=item.query;
+    const title=document.createElement('strong'); title.textContent=item.query || 'Produkt bez nazwy';
     const remove=document.createElement('button'); remove.type='button'; remove.className='remove-basket'; remove.textContent='Usuń';
+    remove.setAttribute('aria-label', `Usuń ${item.query || 'produkt'} z porównania`);
     remove.addEventListener('click',()=>{compareItems.splice(index,1);safeWrite('smartcart-compare-v1',compareItems);renderCompare();updateTabCounts();});
     head.append(title,remove); card.append(head);
-    const known=item.offers.filter(o=>o.total!==null).sort((x,y)=>x.total-y.total);
-    const info=document.createElement('p'); info.className='compare-meta';
-    info.textContent=known.length ? `Najniższa znana cena z dostawą: ${money(known[0].total)} · ${known[0].store}` : 'Brak ofert z pełnym kosztem dostawy';
-    card.append(info);
-    const list=document.createElement('div');list.className='compare-offers';
-    item.offers.slice().sort((x,y)=>(x.total??Infinity)-(y.total??Infinity)).slice(0,3).forEach(offer=>{
-      const row=document.createElement('div');row.className='compare-offer-row';
-      const store=document.createElement('span');store.textContent=offer.store;
-      const price=document.createElement('strong');price.textContent=offer.total===null?'Nieznana suma':money(offer.total);
-      row.append(store,price);
-      if(offer.link){const link=document.createElement('a');link.href=offer.link;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Oferta ↗';row.append(link);}
+
+    const meta=document.createElement('div'); meta.className='compare-stats';
+    [
+      [`Sklepy: ${summary.storeCount}`],
+      [`Oferty: ${summary.availableCount}`],
+      [`Pełny koszt: ${summary.knownTotalCount}`],
+      [`Zgodne modele: ${summary.exactModelCount}`]
+    ].forEach(([label])=>{const chip=document.createElement('span');chip.textContent=label;meta.append(chip);});
+    card.append(meta);
+
+    const best=document.createElement('p'); best.className='compare-meta';
+    best.textContent=summary.bestOffer
+      ? `Najlepsza znana oferta: ${money(summary.bestOffer.total)} · ${summary.bestOffer.store}. Ranking nie obejmuje ofert z nieznaną dostawą.`
+      : 'Brak dostępnej oferty z potwierdzoną ceną całkowitą i dostawą.';
+    card.append(best);
+
+    const list=document.createElement('div'); list.className='compare-offers';
+    if (!summary.offers.length) {
+      const empty=document.createElement('p');empty.className='muted';empty.textContent='Brak zapisanych ofert dla tego wyszukiwania.';list.append(empty);
+    }
+    summary.offers.slice(0,5).forEach((offer, offerIndex)=>{
+      const row=document.createElement('div');
+      row.className='compare-offer-row'+(offerIndex===0 && summary.bestOffer===offer?' compare-offer-best':'');
+      const details=document.createElement('div');details.className='compare-offer-details';
+      const store=document.createElement('strong');store.textContent=offer.store || 'Sklep nieznany';
+      const product=document.createElement('span');product.textContent=offer.title || item.query || 'Produkt';
+      const match=document.createElement('small');match.textContent=window.SmartCartComparison.getComparisonMatchLabel(offer);
+      details.append(store,product,match);
+
+      const prices=document.createElement('div');prices.className='compare-offer-prices';
+      const productPrice=document.createElement('span');productPrice.textContent=typeof offer.price==='number' ? `Produkt: ${money(offer.price)}` : 'Cena produktu nieznana';
+      const delivery=document.createElement('span');delivery.textContent=offer.deliveryText || (typeof offer.delivery==='number' ? (offer.delivery===0?'Darmowa dostawa':`Dostawa: ${money(offer.delivery)}`) : 'Dostawa nieznana');
+      const total=document.createElement('strong');
+      total.textContent=typeof offer.total==='number' && Number.isFinite(offer.total) ? money(offer.total) : 'Brak pełnego kosztu';
+      if (offer.unavailable) total.textContent='Niedostępny według źródła';
+      prices.append(productPrice,delivery,total);
+      row.append(details,prices);
+      if(offer.link){const link=document.createElement('a');link.href=offer.link;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Oferta ↗';link.className='compare-offer-link';row.append(link);}
       list.append(row);
     });
-    card.append(list);target.append(card);
+    card.append(list);
+    if(summary.offers.length>5){const more=document.createElement('p');more.className='muted';more.textContent=`Pokazano 5 z ${summary.offers.length} zapisanych ofert.`;card.append(more);}
+    target.append(card);
   });
 }
 function renderFavorites() {
