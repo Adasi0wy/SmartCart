@@ -147,3 +147,121 @@ test('wyciąga budżet tylko z jawnej kwoty granicznej', () => {
   assert.equal(parseBudget('telefon do 1500 zł'),1500);
   assert.equal(parseBudget('Samsung S24 256 GB'),null);
 });
+
+
+const { checkRateLimit, getCached, setCached } = require('../server');
+
+test('ogranicza serię zapytań z jednego źródła', () => {
+  const key = 'test-rate-limit-' + Date.now();
+  for (let i = 0; i < 30; i += 1) assert.equal(checkRateLimit(key, 1000).allowed, true);
+  assert.equal(checkRateLimit(key, 1000).allowed, false);
+});
+
+test('cache wyszukiwania zwraca kopię danych i wygasa po TTL', () => {
+  const key = 'test-cache-' + Date.now();
+  const value = { offers: [{ price: 123 }] };
+  setCached(key, value, 1000);
+  const cached = getCached(key, 1001);
+  assert.deepEqual(cached, value);
+  cached.offers[0].price = 999;
+  assert.equal(getCached(key, 1002).offers[0].price, 123);
+  assert.equal(getCached(key, 46_001), null);
+});
+
+
+const { rankComparisonOffers, summarizeComparison, getComparisonMatchLabel } = require('../public/comparison');
+
+test('porównanie sortuje tylko znane koszty całkowite przed nieznanymi', () => {
+  const ranked = rankComparisonOffers([
+    { store: 'Sklep A', price: 90, total: null, deliveryText: 'Dostawa nieznana' },
+    { store: 'Sklep B', price: 100, total: 110 },
+    { store: 'Sklep C', price: 80, total: 105 }
+  ]);
+  assert.deepEqual(ranked.map(offer => offer.store), ['Sklep C', 'Sklep B', 'Sklep A']);
+});
+
+test('porównanie umieszcza niedostępne oferty na końcu i usuwa duplikaty', () => {
+  const ranked = rankComparisonOffers([
+    { store: 'Sklep A', link: 'https://a.example/p', total: 100 },
+    { store: 'Sklep A', link: 'https://a.example/p', total: 100 },
+    { store: 'Sklep B', link: 'https://b.example/p', total: 50, unavailable: true }
+  ]);
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0].store, 'Sklep A');
+  assert.equal(ranked[1].unavailable, true);
+});
+
+test('podsumowanie nie uznaje nieznanej dostawy za pełny koszt', () => {
+  const summary = summarizeComparison({ offers: [
+    { store: 'Sklep A', price: 90, total: null, matchScore: 99 },
+    { store: 'Sklep B', price: 100, total: 110, exactModelMatch: true },
+    { store: 'Sklep C', price: 80, total: 100, unavailable: true }
+  ]});
+  assert.equal(summary.offerCount, 3);
+  assert.equal(summary.availableCount, 2);
+  assert.equal(summary.knownTotalCount, 1);
+  assert.equal(summary.bestOffer.store, 'Sklep B');
+  assert.equal(summary.exactModelCount, 1);
+});
+
+test('etykieta dopasowania odróżnia zgodny model od samej nazwy', () => {
+  assert.equal(getComparisonMatchLabel({ exactModelMatch: true, matchScore: 80 }), 'Zgodny model');
+  assert.equal(getComparisonMatchLabel({ exactModelMatch: false, matchScore: 50 }), 'Sprawdź wariant');
+  assert.equal(getComparisonMatchLabel({}), 'Dopasowanie nieznane');
+});
+
+
+const { extractSpecs, compareSpecs, median, analyzeOffers } = require('../public/intelligence');
+
+test('wyciąga podstawowe parametry techniczne z nazwy produktu', () => {
+  const specs = extractSpecs('Laptop Ryzen 7 8845HS RTX 4060 16GB RAM 1TB SSD 165Hz');
+  assert.equal(specs.cpu, 'Ryzen 7 8845HS');
+  assert.equal(specs.gpu, 'RTX 4060');
+  assert.equal(specs.ram, '16GB RAM');
+  assert.equal(specs.storage, '1TB');
+  assert.equal(specs.refreshRate, '165Hz');
+});
+
+test('wykrywa różnicę w modelu GPU i brak parametru w opisie', () => {
+  const result = compareSpecs('Laptop RTX 5070 32GB RAM 1TB SSD', 'Laptop RTX 5060 32GB RAM');
+  assert.equal(result.conflicts[0].key, 'gpu');
+  assert.equal(result.matched.includes('ram'), true);
+  assert.equal(result.missing.includes('storage'), true);
+});
+
+test('nie myli samej pamięci RAM z pojemnością dysku', () => {
+  const specs = extractSpecs('Kingston Fury 32GB DDR5 6000');
+  assert.equal(specs.ram, '32GB DDR5');
+  assert.equal(specs.storage, undefined);
+});
+
+test('wylicza medianę i nie tworzy sygnału ceny bez trzech zgodnych modeli', () => {
+  assert.equal(median([100, 80, 120, 90]), 95);
+  const offers = analyzeOffers('produkt', [
+    { title: 'Produkt X', total: 100, matchScore: 90, exactModelMatch: true },
+    { title: 'Produkt X', total: 80, matchScore: 90, exactModelMatch: true }
+  ]);
+  assert.equal(offers.some(offer => offer.intelligence.priceSignal), false);
+});
+
+test('sygnalizuje cenę wyraźnie poniżej mediany tylko dla zgodnego modelu', () => {
+  const offers = analyzeOffers('RTX 5070 1TB', [
+    { title: 'RTX 5070 1TB', total: 1000, matchScore: 95, exactModelMatch: true },
+    { title: 'RTX 5070 1TB', total: 1000, matchScore: 95, exactModelMatch: true },
+    { title: 'RTX 5070 1TB', total: 1000, matchScore: 95, exactModelMatch: true },
+    { title: 'RTX 5070 1TB', total: 700, matchScore: 95, exactModelMatch: true },
+    { title: 'RTX 5060 1TB', total: 300, matchScore: 40, exactModelMatch: false }
+  ]);
+  assert.equal(offers.find(offer => offer.total === 700).intelligence.priceSignal.type, 'low');
+  assert.equal(offers.find(offer => offer.total === 300).intelligence.priceSignal, undefined);
+  assert.match(offers.find(offer => offer.total === 700).intelligence.priceSignal.detail, /nie dowodzi oszustwa/);
+});
+
+test('ocena jakości nie zastępuje ani nie zmienia ceny źródłowej', () => {
+  const [offer] = analyzeOffers('Samsung 990 PRO 2TB', [
+    { title: 'Samsung 990 PRO 2TB SSD', price: 500, total: 510, matchScore: 95, exactModelMatch: true }
+  ]);
+  assert.equal(offer.price, 500);
+  assert.equal(offer.total, 510);
+  assert.ok(offer.intelligence.qualityScore >= 0 && offer.intelligence.qualityScore <= 100);
+});

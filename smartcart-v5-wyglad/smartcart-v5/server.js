@@ -6,17 +6,57 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const API_TIMEOUT_MS = 25000;
 const MAX_QUERY_LENGTH = 120;
+const CACHE_TTL_MS = 45_000;
+const CACHE_MAX_ENTRIES = 100;
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 30;
+const searchCache = new Map();
+const rateBuckets = new Map();
 const { normalizeOffer, normalizeImmersiveStore } = require('./offers');
 const { annotateOffers } = require('./product-matcher');
 const { interpretQuery, rankOffers } = require('./smart-search');
 
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  next();
+});
 app.use(express.json({ limit: '10kb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), {
+  etag: true,
+  maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0
+}));
 
 function boundedInt(value, fallback, min, max) {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+}
+
+function checkRateLimit(key, now = Date.now()) {
+  const current = rateBuckets.get(key);
+  if (!current || now - current.startedAt >= RATE_WINDOW_MS) {
+    rateBuckets.set(key, { startedAt: now, count: 1 });
+    return { allowed: true, remaining: RATE_MAX_REQUESTS - 1 };
+  }
+  current.count += 1;
+  return { allowed: current.count <= RATE_MAX_REQUESTS, remaining: Math.max(0, RATE_MAX_REQUESTS - current.count) };
+}
+
+function getCached(key, now = Date.now()) {
+  const entry = searchCache.get(key);
+  if (!entry || now - entry.createdAt > CACHE_TTL_MS) {
+    if (entry) searchCache.delete(key);
+    return null;
+  }
+  return JSON.parse(JSON.stringify(entry.data));
+}
+
+function setCached(key, data, now = Date.now()) {
+  if (searchCache.size >= CACHE_MAX_ENTRIES) searchCache.delete(searchCache.keys().next().value);
+  searchCache.set(key, { createdAt: now, data });
 }
 
 async function serpApiRequest(params, signal) {
@@ -26,9 +66,9 @@ async function serpApiRequest(params, signal) {
   }
   const response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
   if (!response.ok) {
-    throw new Error(response.status === 429
-      ? 'Przekroczono limit zapytań API. Sprawdź limit SerpApi i spróbuj później.'
-      : `Wyszukiwarka zwróciła błąd HTTP ${response.status}.`);
+    if (response.status === 429) throw new Error('Przekroczono limit zapytań API. Sprawdź limit SerpApi i spróbuj później.');
+    if (response.status >= 500) throw new Error('Dostawca wyszukiwania chwilowo nie odpowiada.');
+    throw new Error(`Wyszukiwarka zwróciła błąd HTTP ${response.status}.`);
   }
   const data = await response.json();
   if (data.error) throw new Error(String(data.error).slice(0, 250));
@@ -59,18 +99,39 @@ async function fetchMoreSellers(product, apiKey, signal, maxPages) {
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'porownywarka-cen', version: '6.0.0' });
+  res.json({
+    ok: true,
+    service: 'smartcart',
+    version: '7.0.0',
+    searchProviderConfigured: Boolean(process.env.SERPAPI_KEY),
+    cacheEntries: searchCache.size,
+    timestamp: new Date().toISOString()
+  });
 });
 
 app.get('/api/search', async (req, res) => {
   const q = String(req.query.q || '').trim().replace(/\s+/g, ' ');
-  if (q.length < 2 || q.length > MAX_QUERY_LENGTH) {
+  if (q.length < 2 || q.length > MAX_QUERY_LENGTH || /[\u0000-\u001f]/.test(q)) {
     return res.status(400).json({ error: `Wpisz nazwę produktu (2–${MAX_QUERY_LENGTH} znaków).` });
   }
+
+  const cacheKey = q.toLocaleLowerCase('pl');
+  const cached = getCached(cacheKey);
+  if (cached) return res.json({ ...cached, cached: true });
+
+  const clientKey = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 100);
+  const limit = checkRateLimit(clientKey);
+  res.setHeader('X-RateLimit-Limit', String(RATE_MAX_REQUESTS));
+  res.setHeader('X-RateLimit-Remaining', String(limit.remaining));
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', '60');
+    return res.status(429).json({ error: 'Za dużo wyszukiwań w krótkim czasie. Odczekaj chwilę i spróbuj ponownie.' });
+  }
+
   const intent = interpretQuery(q);
   const apiKey = process.env.SERPAPI_KEY;
   if (!apiKey) {
-    return res.status(503).json({ error: 'Brakuje klucza SerpApi. Skopiuj .env.example do .env i uzupełnij SERPAPI_KEY.' });
+    return res.status(503).json({ error: 'Wyszukiwanie jest chwilowo niedostępne — administrator musi skonfigurować dostawcę ofert.' });
   }
 
   const maxExpandedProducts = boundedInt(process.env.MAX_EXPANDED_PRODUCTS, 5, 0, 12);
@@ -83,9 +144,6 @@ app.get('/api/search', async (req, res) => {
     }, controller.signal);
     const shoppingResults = Array.isArray(data.shopping_results) ? data.shopping_results : [];
     const baseOffers = shoppingResults.map(normalizeOffer).filter(offer => offer.title);
-
-    // Shopping returns the broad merchant discovery set. For the first few exact
-    // product matches, Immersive Product expands the seller list (up to 13+ per product).
     const productsToExpand = shoppingResults
       .filter(item => item.immersive_product_page_token)
       .slice(0, maxExpandedProducts);
@@ -97,24 +155,20 @@ app.get('/api/search', async (req, res) => {
       normalizeImmersiveStore(store, 10000 + index, store.__parentTitle)
     ).filter(offer => offer.title && offer.price !== null);
 
-    // Dedupe the same merchant/product link while retaining distinct stores.
     const seen = new Set();
     const dedupedOffers = [...baseOffers, ...expandedOffers].filter(offer => {
-      const key = `${offer.store.toLowerCase()}|${offer.link || offer.title.toLowerCase()}`;
+      const key = `${offer.store.toLocaleLowerCase('pl')}|${offer.link || offer.title.toLocaleLowerCase('pl')}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-    const offers = annotateOffers(q, dedupedOffers);
-    offers.sort((a, b) => {
-      if (a.total === null && b.total === null) return (a.price ?? Infinity) - (b.price ?? Infinity);
-      if (a.total === null) return 1;
-      if (b.total === null) return -1;
-      return a.total - b.total;
-    });
-    const storeNames = [...new Set(offers.map(offer => offer.store).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl'));
-    res.json({
+
+    const annotated = annotateOffers(q, dedupedOffers);
+    const offers = rankOffers(annotated, intent);
+    const storeNames = [...new Set(offers.map(offer => offer.store).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'));
+    const result = {
       query: q,
+      interpretedQuery: intent,
       offers,
       count: offers.length,
       storeCount: storeNames.length,
@@ -123,13 +177,16 @@ app.get('/api/search', async (req, res) => {
       exactModelMatchCount: offers.filter(offer => offer.exactModelMatch).length,
       expandedProductCount: productsToExpand.length,
       expandedStoreOfferCount: expandedOffers.length,
-      expansionFailures: expandedBatches.filter(result => result.status === 'rejected').length,
-      searchedAt: new Date().toISOString()
-    });
+      expansionFailures: expandedBatches.filter(batch => batch.status === 'rejected').length,
+      searchedAt: new Date().toISOString(),
+      cached: false
+    };
+    setCached(cacheKey, result);
+    res.json(result);
   } catch (error) {
     const message = error.name === 'AbortError'
       ? 'Wyszukiwanie trwało zbyt długo. Spróbuj ponownie.'
-      : error.message;
+      : (error.message || 'Nieznany błąd dostawcy wyszukiwania');
     console.error('[search]', message);
     res.status(502).json({ error: `Nie udało się pobrać ofert: ${message}` });
   } finally {
@@ -138,7 +195,7 @@ app.get('/api/search', async (req, res) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => console.log(`SmartCart działa: http://localhost:${PORT}`));
+  app.listen(PORT, () => console.log(`SmartCart działa na porcie ${PORT}`));
 }
 
-module.exports = { boundedInt };
+module.exports = { boundedInt, checkRateLimit, getCached, setCached, app };

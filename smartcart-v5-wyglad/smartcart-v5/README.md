@@ -89,3 +89,62 @@ To lokalny system reguł i heurystyk, a nie duży model językowy. Wynik zgodno�
 - Alerty nie działają w tle, nie wysyłają e-maili i nie gwarantują monitorowania cen bez otwarcia aplikacji.
 - Podstawowa obsługa PWA: manifest, rejestracja service workera i cache statycznego interfejsu do trybu offline. Wyszukiwanie ofert wymaga internetu i działającego API.
 - Dane alertów, historii, ulubionych i porównania pozostają na urządzeniu; konta i synchronizacja między urządzeniami nie są jeszcze wdrożone.
+
+
+## SmartCart 7.0 — stabilność, ranking i UX
+
+- Ranking „Najlepsze dopasowanie” sortuje wyniki według lokalnej oceny trafności, rozpoznanego budżetu i ceny całkowitej. To algorytm regułowy, nie zewnętrzny model AI.
+- Backend przechowuje krótką pamięć podręczną wyszukiwań (45 sekund, maksymalnie 100 zapytań), aby ograniczyć powtarzające się wywołania SerpApi.
+- Endpoint wyszukiwania ma limit 30 zapytań na minutę na adres klienta, walidację długości zapytania i nagłówki bezpieczeństwa.
+- Status `/api/health` pokazuje wersję aplikacji, konfigurację dostawcy wyszukiwania i liczbę wpisów cache — bez ujawniania klucza API.
+- Interfejs poprawia nawigację klawiaturą, widoczność fokusu, obsługę mniejszych ekranów i preferencję ograniczenia animacji.
+- Szybkie kolejne wyszukiwania nie nadpisują wyników nowszego zapytania odpowiedzią starszego.
+- Alert cenowy nie wyświetla ponownie tego samego komunikatu przy każdym wyszukiwaniu, jeśli cena nie spadła dalej.
+- Service worker otrzymał nową nazwę cache, aby wymusić odświeżenie zasobów po aktualizacji.
+- Testy obejmują cache i ograniczanie częstotliwości zapytań.
+
+### Ograniczenia, których nie należy mylić z gotowymi funkcjami
+
+- Alerty cenowe nadal sprawdzają próg wyłącznie przy kolejnym wyszukiwaniu w tej przeglądarce; nie działają w tle i nie wysyłają powiadomień push ani e-mail.
+- Historia cen jest zbierana od chwili używania aplikacji na danym urządzeniu; nie jest pełną archiwalną bazą rynku.
+- Dane użytkownika nadal są lokalne. Logowanie, konta, synchronizacja, skanowanie kodów kreskowych, kupony i automatyczne monitorowanie cen wymagają osobnych integracji i nie są deklarowane jako wdrożone.
+- Cache wyszukiwania jest pamięcią procesu serwera; po restarcie usługi zostaje wyczyszczony.
+
+### Kontrola jakości
+
+Uruchom `npm run check` oraz `npm test`. Endpoint diagnostyczny: `/api/health`.
+
+
+## SmartCart 7.2 — porównanie produktów i ofert
+
+- Widok porównania pokazuje podsumowanie zapisanych wyszukiwań, liczbę ofert, liczbę ofert z pełnym kosztem oraz liczbę dokładnych dopasowań modelu.
+- Dla każdego wyszukiwania prezentowanych jest do pięciu najlepszych ofert sprzedawców wraz z ceną produktu, informacją o dostawie, kosztem całkowitym, oceną dopasowania i linkiem do oferty.
+- Oferty z nieznanym kosztem dostawy nie są przedstawiane jako najtańsze całkowite. Oferty oznaczone jako niedostępne są przesuwane na koniec i nie wygrywają rankingu.
+- Duplikaty tego samego sklepu i adresu oferty są usuwane w widoku porównania.
+- Logika porównania znajduje się w `public/comparison.js` i jest testowana niezależnie od interfejsu.
+- Moduł porównania jest dołączony do cache PWA.
+
+### Kontrola jakości
+
+`npm run check` sprawdza składnię modułu porównania, a `npm test` obejmuje sortowanie, duplikaty, nieznane dostawy, dostępność i etykiety dopasowania.
+
+
+## SmartCart 8.0 — Intelligence i analiza ofert
+
+- Nowy moduł `public/intelligence.js` odczytuje z tytułów ofert podstawowe parametry, które da się rozpoznać w tekście: pojemność, RAM/DDR, GPU, CPU, częstotliwość odświeżania, przekątną ekranu i kolor.
+- Dla każdego wyniku zestawia parametry rozpoznane w zapytaniu z parametrami w tytule oferty. Wykryte różnice i brakujące informacje są pokazywane jako ostrzeżenia do ręcznej weryfikacji.
+- Każda oferta otrzymuje lokalną ocenę jakości 0–100 opartą na dopasowaniu nazwy/modelu, znanym koszcie całkowitym, dostępności i zgodności rozpoznanych parametrów. To jawna heurystyka, a nie zewnętrzny model AI ani gwarancja jakości produktu.
+- Sygnały cenowe są liczone tylko wtedy, gdy są co najmniej trzy oferty z dokładnie zgodnym modelem i znanym kosztem całkowitym. Porównanie wykorzystuje medianę. Znacznie niższa cena oznacza jedynie „sprawdź ofertę”, a nie stwierdzenie oszustwa.
+- Sortowanie „Najlepsze dopasowanie” uwzględnia teraz ocenę jakości SmartCart Intelligence.
+- Moduł jest ładowany przed aplikacją, uwzględniony w cache PWA i sprawdzany przez `npm run check`.
+
+### Ograniczenia SmartCart 8.0
+
+- Parametry są wyciągane z tytułów ofert, a nie z pełnych kart technicznych producentów. Brak parametru w tytule nie oznacza, że produkt go nie ma.
+- Analiza cen porównuje tylko oferty z oznaczeniem dokładnego modelu. Nie porównuje bezkrytycznie cen różnych wariantów.
+- Serwis wyszukiwania nie dostarcza w obecnej integracji wiarygodnych opinii/recenzji dla każdej oferty, więc analiza recenzji nie jest jeszcze wdrożona.
+- Moduł nie używa zewnętrznego LLM; wynik jest lokalną, deterministyczną oceną z opisanymi regułami.
+
+### Testy SmartCart 8.0
+
+Testy obejmują ekstrakcję specyfikacji, konflikty i brakujące parametry, medianę, ograniczenie sygnałów cenowych do zgodnych modeli oraz niezmienność cen źródłowych.

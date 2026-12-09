@@ -1,12 +1,12 @@
 {
   "name": "porownywarka-cen",
-  "version": "6.0.0",
+  "version": "8.0.0",
   "private": true,
-  "description": "SmartCart 6.0 — porównywarka cen, porównanie produktów, koszyk i dopasowanie modeli",
+  "description": "SmartCart 8.0 — inteligentne porównywanie parametrów i analiza ofert",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check offers.js && node --check product-matcher.js && node --check smart-search.js && node --check public/app.js && node --check public/basket-optimizer.js",
+    "check": "node --check server.js && node --check offers.js && node --check product-matcher.js && node --check smart-search.js && node --check public/app.js && node --check public/basket-optimizer.js && node --check public/sw.js && node --check public/comparison.js && node --check public/intelligence.js",
     "test": "node --test"
   },
   "engines": {

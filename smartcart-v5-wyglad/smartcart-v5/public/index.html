@@ -3,11 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1220">
+  
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Porównuj ceny produktów i optymalizuj koszt całego koszyka wraz z dostawą.">
-  <title>Porównywarka cen — SmartCart</title>
+  <meta name="color-scheme" content="dark">
+  <meta property="og:title" content="SmartCart — inteligentna porównywarka cen">
+  <meta property="og:description" content="Porównuj oferty, koszty dostawy i optymalizuj koszyk.">
+  <title>SmartCart — inteligentna porównywarka cen</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,10 +19,10 @@
       <div class="logo">SC</div>
       <div class="brand-copy">
         <p class="eyebrow">SMART SHOPPING</p>
-        <h1>Porównywarka cen</h1>
+        <h1>SmartCart</h1>
         <p class="sub">Jedno wyszukiwanie. Wiele sklepów. Cena razem z dostawą.</p>
       </div>
-      <div class="live-pill"><span></span> Wyszukiwanie online</div>
+      <div class="live-pill"><span></span> Oferty online</div>
     </header>
 
     <section class="search-panel">
@@ -35,7 +38,7 @@
     <section class="toolbar">
       <div><p class="eyebrow">TWOJE WYNIKI</p><h2>Oferty sklepów</h2><p id="status" class="status">Wpisz produkt, aby rozpocząć wyszukiwanie.</p><div id="storeCoverage" class="store-coverage hidden" aria-live="polite"></div></div>
       <label class="sort-wrap">Sortuj według
-        <select id="sort"><option value="smart" selected>Najlepsze dopasowanie AI</option><option value="total">Najniższa cena z dostawą</option><option value="price">Najniższa cena produktu</option><option value="store">Nazwa sklepu A–Z</option></select>
+        <select id="sort"><option value="smart" selected>Najlepsze dopasowanie</option><option value="total">Najniższa cena z dostawą</option><option value="price">Najniższa cena produktu</option><option value="store">Nazwa sklepu A–Z</option></select>
       </label>
     </section>
 
@@ -90,6 +93,8 @@
     <footer><strong>Ważne:</strong> ceny i dostępność mogą się zmieniać. Ranking ceny całkowitej obejmuje wyłącznie oferty z rozpoznanym kosztem dostawy. Pozostałe oferty są pokazane osobno. Przed zakupem sprawdź cenę i dostawę w koszyku sklepu.</footer>
   </main>
   <script src="basket-optimizer.js" defer></script>
+  <script src="comparison.js" defer></script>
+  <script src="intelligence.js" defer></script>
   <script src="app.js" defer></script>
   <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>
 </body>
