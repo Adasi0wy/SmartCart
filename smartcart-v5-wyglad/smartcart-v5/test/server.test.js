@@ -296,3 +296,14 @@ test('nie uznaje brakującego parametru w tytule za konflikt', () => {
   assert.ok(result.missing.includes('gearRatio'));
   assert.ok(result.missing.includes('bearings'));
 });
+
+test('ładuje moduł inteligencji synchronicznie przed aplikacją i wersjonuje zasoby', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  const intelligence = html.indexOf('<script src="/intelligence.js?v=9.0.1"></script>');
+  const app = html.indexOf('<script src="/app.js?v=9.0.1" defer></script>');
+  assert.notEqual(intelligence, -1, 'moduł inteligencji musi być ładowany bez defer');
+  assert.notEqual(app, -1, 'aplikacja musi używać wersjonowanego adresu');
+  assert.ok(intelligence < app, 'moduł inteligencji musi być przed app.js');
+});
