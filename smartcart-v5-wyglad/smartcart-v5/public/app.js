@@ -12,7 +12,17 @@ const knownOnlyEl = $('#knownOnly');
 const summaryEl = $('#summary');
 let currentOffers = [];
 let lastQuery = '';
-let basket = []; // Każdy wpis przechowuje wszystkie znalezione oferty dla danego produktu.
+const PRODUCT_CATALOG_KEY = 'smartcart-product-catalog-v1';
+const BASKET_KEY = 'smartcart-product-basket-v1';
+let productCatalog = safeRead(PRODUCT_CATALOG_KEY, []);
+if (!Array.isArray(productCatalog)) productCatalog = [];
+let basket = safeRead(BASKET_KEY, []);
+if (!Array.isArray(basket)) basket = [];
+basket = basket.map(item => {
+  if (item && item.product && item.product.query) return { ...item, offers: Array.isArray(item.offers) ? item.offers : [] };
+  const product = window.SmartCartCatalog.createProduct({ name: item?.query || item?.selectedTitle || 'Produkt', category: 'other' }, () => String(item?.id || Date.now()));
+  return { id: String(item?.id || product.id), product, query: product.query, offers: [] };
+});
 let compareItems = safeRead('smartcart-compare-v1', []);
 if (!Array.isArray(compareItems)) compareItems = [];
 compareItems = compareItems.slice(0, 5);
@@ -30,6 +40,40 @@ function safeRead(key, fallback) {
   catch { return fallback; }
 }
 function safeWrite(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
+function saveBasket() { safeWrite(BASKET_KEY, basket); }
+function productCategoryLabel(id) { return window.SmartCartCatalog.PRODUCT_CATEGORIES.find(item => item.id === id)?.label || 'Pozostałe'; }
+function addProductToCatalog(product) {
+  const existing = productCatalog.find(item => window.SmartCartCatalog.sameProduct(item, product));
+  if (existing) return existing;
+  productCatalog.unshift(product); productCatalog = productCatalog.slice(0, 500); safeWrite(PRODUCT_CATALOG_KEY, productCatalog); return product;
+}
+function addCatalogProductToBasket(product) {
+  if (basket.length >= MAX_BASKET_PRODUCTS) { showNotice(`Koszyk obsługuje maksymalnie ${MAX_BASKET_PRODUCTS} produktów.`); return; }
+  if (basket.some(item => window.SmartCartCatalog.sameProduct(item.product, product))) { showNotice('Ten produkt jest już w koszyku.'); return; }
+  basket.push({ id: product.id, product, query: product.query, offers: [] }); saveBasket(); renderBasket();
+  showNotice(`Dodano „${product.name}” do koszyka. Sklepy zostaną wyszukane dopiero podczas analizy.`);
+}
+function renderCatalogMatches() {
+  const target = $('#catalogMatches'); if (!target) return; target.replaceChildren();
+  const query = $('#catalogSearch').value; const matches = window.SmartCartCatalog.searchCatalog(productCatalog, query);
+  if (!matches.length) { const empty = document.createElement('p'); empty.className = 'catalog-note'; empty.textContent = query.trim() ? 'Nie znaleziono produktu w Twojej bazie. Możesz dodać go jako własny.' : 'Twoja baza będzie się rozbudowywać wraz z dodawaniem produktów.'; target.append(empty); return; }
+  matches.forEach(product => {
+    const row = document.createElement('div'); row.className = 'catalog-match'; const info = document.createElement('div');
+    const name = document.createElement('strong'); name.textContent = product.name; const meta = document.createElement('span'); meta.textContent = [product.brand, product.model, productCategoryLabel(product.category)].filter(Boolean).join(' · '); info.append(name, meta);
+    const add = document.createElement('button'); add.type = 'button'; add.textContent = 'Dodaj'; add.addEventListener('click', () => addCatalogProductToBasket(product)); row.append(info, add); target.append(row);
+  });
+}
+function setupProductCatalog() {
+  const category = $('#customProductCategory');
+  if (category) window.SmartCartCatalog.PRODUCT_CATEGORIES.forEach(item => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.label; category.append(option); });
+  $('#catalogSearch')?.addEventListener('input', renderCatalogMatches);
+  $('#customProductForm')?.addEventListener('submit', event => {
+    event.preventDefault(); const product = window.SmartCartCatalog.createProduct({ name: $('#customProductName').value, brand: $('#customProductBrand').value, model: $('#customProductModel').value, category: $('#customProductCategory').value });
+    if (!product) { showNotice('Wpisz nazwę produktu (minimum 2 znaki).'); return; }
+    const saved = addProductToCatalog(product); addCatalogProductToBasket(saved); $('#customProductForm').reset(); renderCatalogMatches();
+  });
+  renderCatalogMatches();
+}
 function offerKey(offer) { return `${offer.store}|${offer.link || offer.title}`; }
 function getFavorites() { const value=safeRead(FAVORITES_KEY,[]); return Array.isArray(value)?value:[]; }
 function isFavorite(offer) { return getFavorites().some(x=>x.key===offerKey(offer)); }
@@ -440,8 +484,8 @@ function render() {
     const addButton = document.createElement('button');
     addButton.type = 'button'; addButton.className = 'add-basket-button';
     addButton.textContent = '＋ Dodaj produkt do koszyka';
-    addButton.disabled = offer.unavailable === true;
-    addButton.title = offer.unavailable ? 'Źródło oznacza ofertę jako niedostępną' : 'Dodaj ten produkt; optymalizator porówna sklepy dla całego koszyka';
+    addButton.disabled = false;
+    addButton.title = 'Dodaj sam produkt. Aktualne sklepy i ceny zostaną sprawdzone później.';
     addButton.addEventListener('click', () => addProductToBasket(offer));
     numbers.append(addButton);
     article.append(imageWrap, details, numbers); resultsEl.append(article);
@@ -449,93 +493,53 @@ function render() {
 }
 
 function addProductToBasket(selectedOffer) {
-  if (!lastQuery || !currentOffers.length) return;
-  if (basket.length >= MAX_BASKET_PRODUCTS) {
-    showNotice(`Koszyk obsługuje maksymalnie ${MAX_BASKET_PRODUCTS} produktów w jednym obliczeniu.`);
-    return;
-  }
-  const existing = basket.find(item => item.query.toLocaleLowerCase('pl') === lastQuery.toLocaleLowerCase('pl'));
-  if (existing) {
-    showNotice('Ten produkt jest już w koszyku. Usuń go, jeśli chcesz dodać go ponownie.');
-    return;
-  }
-  const options = currentOffers.filter(offer => offer.price !== null && offer.delivery !== null && !offer.unavailable);
-  if (!options.length) {
-    showNotice('Nie znaleziono ofert z ceną i znanym kosztem dostawy, które można bezpiecznie porównać w koszyku.');
-    return;
-  }
-  basket.push({ id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, query: lastQuery, selectedTitle: selectedOffer.title, offers: options });
-  renderBasket();
-  showNotice(`Dodano „${lastQuery}” do koszyka. Możesz wyszukać kolejny produkt.`);
+  if (!selectedOffer) return;
+  const product = window.SmartCartCatalog.createProduct({ name: selectedOffer.title || lastQuery, category: 'other' });
+  if (!product) { showNotice('Nie udało się rozpoznać nazwy produktu.'); return; }
+  addCatalogProductToBasket(addProductToCatalog(product));
 }
 function renderBasket() {
-  const target = $('#basketItems');
-  target.replaceChildren();
+  const target = $('#basketItems'); target.replaceChildren();
   $('#basketCount').textContent = `${basket.length} / ${MAX_BASKET_PRODUCTS} produktów`;
-  $('#optimizeBasket').disabled = basket.length === 0;
-  $('#clearBasket').disabled = basket.length === 0;
-  updateTabCounts();
-  $('#basketResult').classList.add('hidden');
-  if (!basket.length) {
-    const empty = document.createElement('div'); empty.className = 'empty';
-    empty.textContent = 'Koszyk jest pusty. Wyszukaj produkt i kliknij „Dodaj do koszyka”.';
-    target.append(empty); return;
-  }
+  $('#optimizeBasket').disabled = basket.length === 0; $('#clearBasket').disabled = basket.length === 0; updateTabCounts(); $('#basketResult').classList.add('hidden');
+  if (!basket.length) { const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = 'Koszyk jest pusty. Wyszukaj produkt w bazie lub dodaj własny.'; target.append(empty); return; }
   basket.forEach(item => {
-    const row = document.createElement('div'); row.className = 'basket-item';
-    const copy = document.createElement('div');
-    const name = document.createElement('strong'); name.textContent = item.query;
-    const sub = document.createElement('span'); sub.textContent = `${item.offers.length} ofert z rozpoznaną ceną i dostawą`;
-    copy.append(name, sub);
-    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remove-basket';
-    remove.textContent = 'Usuń'; remove.setAttribute('aria-label', `Usuń ${item.query} z koszyka`);
-    remove.addEventListener('click', () => { basket = basket.filter(x => x.id !== item.id); renderBasket(); });
-    row.append(copy, remove); target.append(row);
+    const row = document.createElement('div'); row.className = 'basket-item'; const copy = document.createElement('div'); copy.className = 'basket-item-copy';
+    const name = document.createElement('strong'); name.textContent = item.product.name;
+    const sub = document.createElement('span'); sub.className = 'basket-item-meta'; sub.textContent = [item.product.brand, item.product.model, productCategoryLabel(item.product.category)].filter(Boolean).join(' · ');
+    const state = document.createElement('span'); state.className = 'basket-item-state'; state.textContent = item.offers?.length ? `Znaleziono ${item.offers.length} ofert — analiza może być ponowiona` : 'Produkt niezależny od sklepu · jeszcze nie analizowano';
+    copy.append(name, sub, state); const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remove-basket'; remove.textContent = 'Usuń'; remove.setAttribute('aria-label', `Usuń ${item.product.name} z koszyka`);
+    remove.addEventListener('click', () => { basket = basket.filter(x => x.id !== item.id); saveBasket(); renderBasket(); }); row.append(copy, remove); target.append(row);
   });
 }
-function optimizeBasket() {
-  const output = $('#basketResult');
-  output.replaceChildren();
-  if (!basket.length) return;
-  if (typeof window.BasketOptimizer !== 'function') {
-    const p=document.createElement('p'); p.className='basket-warning'; p.textContent='Nie udało się załadować modułu optymalizacji. Odśwież stronę.'; output.append(p);
-    output.classList.remove('hidden'); return;
-  }
-  const best = window.BasketOptimizer(basket, MAX_BASKET_STORES);
-  if (!best || best.impossibleIndex !== undefined) {
-    const p=document.createElement('p'); p.className='basket-warning';
-    p.textContent = best && best.impossibleIndex !== undefined
-      ? `Nie znaleziono porównywalnej oferty dla: ${basket[best.impossibleIndex].query}. Zmień nazwę produktu lub usuń go z koszyka.`
-      : 'Nie udało się obliczyć koszyka.';
-    output.append(p); output.classList.remove('hidden'); return;
-  }
-  const title=document.createElement('h3'); title.textContent=`Najniższy obliczony koszt: ${money(best.cost)}`;
-  const note=document.createElement('p'); note.className='basket-note';
-  note.textContent=`Wybrane sklepy: ${best.stores.join(', ')}. Dostawa liczona raz na sklep, według najwyższej znanej stawki. Stan magazynowy może wymagać potwierdzenia.`;
-  const list=document.createElement('div'); list.className='basket-optimal-list';
-  best.selected.forEach((offer,i)=>{
-    const line=document.createElement('div'); line.className='basket-optimal-row';
-    const label=document.createElement('span'); label.textContent=`${basket[i].query} — ${offer.store}`;
-    const price=document.createElement('strong'); price.textContent=money(offer.price);
-    line.append(label,price);
-    if(offer.link){
-      const a=document.createElement('a'); a.href=offer.link; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent='Oferta ↗'; line.append(a);
+async function optimizeBasket() {
+  const output = $('#basketResult'); const optimizeButton = $('#optimizeBasket'); output.replaceChildren(); if (!basket.length) return;
+  if (typeof window.BasketOptimizer !== 'function') { const p = document.createElement('p'); p.className = 'basket-warning'; p.textContent = 'Nie udało się załadować modułu optymalizacji. Odśwież stronę.'; output.append(p); output.classList.remove('hidden'); return; }
+  optimizeButton.disabled = true; optimizeButton.textContent = 'Wyszukuję oferty…';
+  const progress = document.createElement('p'); progress.className = 'basket-note'; output.append(progress); output.classList.remove('hidden');
+  try {
+    const intelligence = await ensureIntelligenceLoaded();
+    for (let i = 0; i < basket.length; i += 1) {
+      const item = basket[i]; progress.textContent = `Sprawdzam rynek: ${i + 1}/${basket.length} — ${item.product.name}`;
+      const response = await fetch(`/api/search?q=${encodeURIComponent(item.product.query)}`);
+      const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || `Nie udało się wyszukać: ${item.product.name}`);
+      item.offers = intelligence.analyzeOffers(item.product.query, Array.isArray(data.offers) ? data.offers : []).filter(offer => offer.price !== null && offer.delivery !== null && !offer.unavailable);
     }
-    list.append(line);
-  });
-  const delivery=document.createElement('p'); delivery.className='basket-note';
-  delivery.textContent=`Suma produktów: ${money(best.products)} · Szacowana dostawa: ${money(best.shipping)}`;
-  output.append(title,note,list,delivery);
-  if (best.truncated) {
-    const limited=document.createElement('p'); limited.className='basket-warning';
-    limited.textContent=`Dla szybkości obliczeń uwzględniono ${MAX_BASKET_STORES} najbardziej konkurencyjnych sklepów spośród znalezionych. Wynik nie gwarantuje minimum dla wszystkich wyników.`;
-    output.append(limited);
-  }
-  output.classList.remove('hidden');
+    saveBasket();
+    const best = window.BasketOptimizer(basket.map(item => ({ query: item.product.name, offers: item.offers })), MAX_BASKET_STORES); output.replaceChildren();
+    if (!best || best.impossibleIndex !== undefined) { const p = document.createElement('p'); p.className = 'basket-warning'; p.textContent = best && best.impossibleIndex !== undefined ? `Nie znaleziono oferty z rozpoznaną ceną i dostawą dla: ${basket[best.impossibleIndex].product.name}. Spróbuj poprawić nazwę lub parametry produktu.` : 'Nie udało się obliczyć koszyka.'; output.append(p); return; }
+    const title = document.createElement('h3'); title.textContent = `Najniższy obliczony koszt: ${money(best.cost)}`;
+    const note = document.createElement('p'); note.className = 'basket-note'; note.textContent = `Wybrane sklepy: ${best.stores.join(', ')}. Dostawa liczona raz na sklep według najwyższej znanej stawki. Stan magazynowy i łączenie paczek wymagają potwierdzenia.`;
+    const list = document.createElement('div'); list.className = 'basket-optimal-list';
+    best.selected.forEach((offer, i) => { const line = document.createElement('div'); line.className = 'basket-optimal-row'; const label = document.createElement('span'); label.textContent = `${basket[i].product.name} — ${offer.store}`; const price = document.createElement('strong'); price.textContent = money(offer.price); line.append(label, price); if (offer.link) { const a = document.createElement('a'); a.href = offer.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Oferta ↗'; line.append(a); } list.append(line); });
+    const delivery = document.createElement('p'); delivery.className = 'basket-note'; delivery.textContent = `Suma produktów: ${money(best.products)} · Szacowana dostawa: ${money(best.shipping)}`; output.append(title, note, list, delivery);
+    if (best.truncated) { const limited = document.createElement('p'); limited.className = 'basket-warning'; limited.textContent = `Dla szybkości uwzględniono maksymalnie ${MAX_BASKET_STORES} sklepów.`; output.append(limited); }
+  } catch (error) { output.replaceChildren(); const warning = document.createElement('p'); warning.className = 'basket-warning'; warning.textContent = error.message || 'Nie udało się przeanalizować koszyka.'; output.append(warning); }
+  finally { optimizeButton.disabled = basket.length === 0; optimizeButton.textContent = 'Analizuj koszyk i znajdź najlepsze oferty'; }
 }
 $('#optimizeBasket').addEventListener('click', optimizeBasket);
 $('#clearCompare').addEventListener('click',()=>{compareItems=[];safeWrite('smartcart-compare-v1',compareItems);renderCompare();updateTabCounts();});
-$('#clearBasket').addEventListener('click', () => { basket=[]; renderBasket(); });
+$('#clearBasket').addEventListener('click', () => { basket=[]; saveBasket(); renderBasket(); });
 
 let intelligenceLoadPromise = null;
 
@@ -628,6 +632,7 @@ $('#clearHistory').addEventListener('click', () => {
 });
 document.querySelectorAll('[data-query]').forEach(chip => chip.addEventListener('click', () => search(chip.dataset.query)));
 renderHistory();
+setupProductCatalog();
 renderBasket();
 updateTabCounts();
 renderCompare();

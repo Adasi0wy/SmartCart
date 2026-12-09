@@ -75,11 +75,28 @@
 
     <section class="basket-panel tab-view hidden" id="basketPanel">
       <div class="basket-heading">
-        <div><p class="eyebrow">OPTYMALIZACJA ZAKUPÓW</p><h2>Twój koszyk</h2><p class="status">Dodaj produkty z wyników wyszukiwania. Program dobierze sklepy, aby zminimalizować łączny koszt.</p></div>
+        <div><p class="eyebrow">OPTYMALIZACJA ZAKUPÓW</p><h2>Twój koszyk</h2><p class="status">Dodaj produkty niezależnie od sklepu. Dopiero po kliknięciu analizy SmartCart wyszuka aktualne oferty i dobierze sklepy.</p></div>
         <span class="basket-count" id="basketCount">0 produktów</span>
       </div>
-      <div id="basketItems" class="basket-items"><div class="empty">Koszyk jest pusty. Wyszukaj produkt i kliknij „Dodaj do koszyka”.</div></div>
-      <div class="basket-actions"><button id="optimizeBasket" type="button" disabled>Oblicz najtańszy koszyk</button><button id="clearBasket" class="secondary-button" type="button" disabled>Wyczyść koszyk</button></div>
+      <div class="catalog-add-panel">
+        <h3>Dodaj produkt bez wybierania sklepu</h3>
+        <label class="catalog-search-label" for="catalogSearch">Wyszukaj w swojej bazie produktów</label>
+        <input id="catalogSearch" type="search" placeholder="Np. kołowrotek, laptop, Samsung..." autocomplete="off">
+        <div id="catalogMatches" class="catalog-matches" aria-live="polite"></div>
+        <details class="catalog-custom">
+          <summary>Nie ma produktu? Dodaj własny</summary>
+          <form id="customProductForm" class="catalog-form">
+            <label>Nazwa produktu<input id="customProductName" required minlength="2" maxlength="180" placeholder="Np. Shimano Stradic FM 3000"></label>
+            <label>Marka (opcjonalnie)<input id="customProductBrand" maxlength="80" placeholder="Np. Shimano"></label>
+            <label>Model / wariant (opcjonalnie)<input id="customProductModel" maxlength="100" placeholder="Np. FM 3000"></label>
+            <label>Kategoria<select id="customProductCategory"></select></label>
+            <button type="submit">＋ Dodaj do bazy i koszyka</button>
+          </form>
+        </details>
+        <p class="catalog-note">Baza w tej wersji zapisuje własne produkty w pamięci tej przeglądarki. Produkty dodane z wyników ofert są zapisywane jako produkt, bez przypisania do sklepu.</p>
+      </div>
+      <div id="basketItems" class="basket-items"><div class="empty">Koszyk jest pusty. Dodaj produkt z katalogu lub utwórz własny.</div></div>
+      <div class="basket-actions"><button id="optimizeBasket" type="button" disabled>Analizuj koszyk i znajdź najlepsze oferty</button><button id="clearBasket" class="secondary-button" type="button" disabled>Wyczyść koszyk</button></div>
       <div id="basketResult" class="basket-result hidden" aria-live="polite"></div>
       <p class="basket-disclaimer">Optymalizacja obejmuje znalezione oferty z ceną i rozpoznanym kosztem dostawy. Koszt wysyłki dla jednego sklepu jest liczony raz według najwyższej rozpoznanej stawki z wybranych ofert (wariant ostrożny). Ostateczna dostawa, łączenie paczek i dostępność wymagają potwierdzenia w koszyku sklepu. Wyniki nie obejmują całego rynku.</p>
     </section>
@@ -92,11 +109,12 @@
 
     <footer><strong>Ważne:</strong> ceny i dostępność mogą się zmieniać. Ranking ceny całkowitej obejmuje wyłącznie oferty z rozpoznanym kosztem dostawy. Pozostałe oferty są pokazane osobno. Przed zakupem sprawdź cenę i dostawę w koszyku sklepu.</footer>
   </main>
-  <script src="/basket-optimizer.js?v=10.0.0" defer></script>
-  <script src="/comparison.js?v=10.0.0" defer></script>
+  <script src="/product-catalog.js?v=11.0.0"></script>
+  <script src="/basket-optimizer.js?v=11.0.0" defer></script>
+  <script src="/comparison.js?v=11.0.0" defer></script>
   <!-- Load intelligence synchronously before app.js so the global API always exists. -->
-  <script src="/intelligence.js?v=10.0.0"></script>
-  <script src="/app.js?v=10.0.0" defer></script>
+  <script src="/intelligence.js?v=11.0.0"></script>
+  <script src="/app.js?v=11.0.0" defer></script>
   <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>
 </body>
 </html>
