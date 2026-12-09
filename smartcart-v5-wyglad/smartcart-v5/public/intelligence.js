@@ -85,11 +85,15 @@ function extractSpecs(value, categoryHint) {
   const patterns = { ...COMMON_PATTERNS, ...(category?.specs || {}) };
   const specs = {};
   for (const [key, pattern] of Object.entries(patterns)) {
+    if (key === "storage") continue;
     const match = text.match(pattern);
     if (match) specs[key] = match[1].replace(/\s+/g, " ").trim();
   }
-  // Keep RAM and storage distinct in electronics titles.
-  if (specs.ram && specs.storage && normalizeSpec(specs.ram) === normalizeSpec(specs.storage)) delete specs.storage;
+  // Keep RAM and storage distinct: a RAM capacity is not an SSD capacity.
+  const ramCapacity = specs.ram && specs.ram.match(/\b\d{1,3}\s?gb\b/i);
+  const storageCandidates = [...text.matchAll(/\b(\d{1,4}(?:[.,]\d+)?\s?(?:tb|gb))\b/ig)].map(match => match[1].trim());
+  const storage = storageCandidates.find(value => !ramCapacity || normalizeSpec(value) !== normalizeSpec(ramCapacity[0]));
+  if (storage) specs.storage = storage;
   if (specs.volume) delete specs.capacity;
   if (specs.castingWeight) delete specs.weight;
   return specs;
