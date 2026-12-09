@@ -271,7 +271,7 @@ function sortOffers(offers) {
   return [...offers].sort((a, b) => {
     if (mode === 'store') return a.store.localeCompare(b.store, 'pl');
     if (mode === 'smart') {
-      const relevance = (b.relevanceScore ?? b.matchScore ?? 0) - (a.relevanceScore ?? a.matchScore ?? 0);
+      const relevance = (b.intelligence?.qualityScore ?? b.relevanceScore ?? b.matchScore ?? 0) - (a.intelligence?.qualityScore ?? a.relevanceScore ?? a.matchScore ?? 0);
       if (relevance) return relevance;
       return (a.total ?? Infinity) - (b.total ?? Infinity);
     }
@@ -338,6 +338,39 @@ function render() {
       matchTag.textContent=`${offer.matchLabel} · ${offer.matchScore}%`;
       matchTag.title='Automatyczna ocena podobieństwa nazwy. Przed zakupem sprawdź pełny model, pamięć, kolor i wariant.';
       details.append(matchTag);
+    }
+    if (offer.intelligence) {
+      const quality = document.createElement('span');
+      quality.className = 'intelligence-quality';
+      quality.textContent = `Ocena oferty: ${offer.intelligence.qualityScore}/100 · ${offer.intelligence.qualityLabel}`;
+      details.append(quality);
+      if (offer.intelligence.specs.length) {
+        const specs = document.createElement('div'); specs.className = 'intelligence-specs';
+        offer.intelligence.specs.forEach(spec => {
+          const chip = document.createElement('span'); chip.className = 'intelligence-chip';
+          chip.textContent = spec.value; specs.append(chip);
+        });
+        details.append(specs);
+      }
+      const specMatch = offer.intelligence.specMatch;
+      if (specMatch.conflicts.length || specMatch.missing.length) {
+        const warning = document.createElement('p'); warning.className = 'intelligence-warning';
+        const conflicts = specMatch.conflicts.map(item => `${item.key}: ${item.expected} → ${item.actual}`);
+        const missing = specMatch.missing.map(key => `${key}: nie znaleziono w opisie`);
+        warning.textContent = 'Sprawdź parametry: ' + [...conflicts, ...missing].join(' · ');
+        details.append(warning);
+      } else if (specMatch.comparedCount > 0) {
+        const verified = document.createElement('span'); verified.className = 'intelligence-spec-ok';
+        verified.textContent = `Parametry zgodne w opisie: ${specMatch.matched.length}/${specMatch.comparedCount}`;
+        details.append(verified);
+      }
+      if (offer.intelligence.priceSignal) {
+        const signal = document.createElement('div');
+        signal.className = `intelligence-price-signal ${offer.intelligence.priceSignal.type}`;
+        signal.textContent = offer.intelligence.priceSignal.label;
+        signal.title = offer.intelligence.priceSignal.detail;
+        details.append(signal);
+      }
     }
     const numbers = document.createElement('div'); numbers.className = 'numbers';
     const total = document.createElement('strong'); total.className = `total${offer.total === null ? ' unknown' : ''}`;
@@ -489,7 +522,7 @@ async function search(rawQuery) {
     const data = await response.json().catch(() => ({}));
     if (requestId !== searchSequence) return;
     if (!response.ok) throw new Error(data.error || `Błąd serwera (${response.status}).`);
-    currentOffers = Array.isArray(data.offers) ? data.offers : [];
+    currentOffers = window.SmartCartIntelligence.analyzeOffers(q, Array.isArray(data.offers) ? data.offers : []);
     recordPriceHistory(q,currentOffers);
     checkPriceAlerts(q,currentOffers);
     const intent=data.interpretedQuery||{};
