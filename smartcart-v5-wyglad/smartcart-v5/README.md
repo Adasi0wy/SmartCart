@@ -127,3 +127,24 @@ Uruchom `npm run check` oraz `npm test`. Endpoint diagnostyczny: `/api/health`.
 ### Kontrola jakości
 
 `npm run check` sprawdza składnię modułu porównania, a `npm test` obejmuje sortowanie, duplikaty, nieznane dostawy, dostępność i etykiety dopasowania.
+
+
+## SmartCart 8.0 — Intelligence i analiza ofert
+
+- Nowy moduł `public/intelligence.js` odczytuje z tytułów ofert podstawowe parametry, które da się rozpoznać w tekście: pojemność, RAM/DDR, GPU, CPU, częstotliwość odświeżania, przekątną ekranu i kolor.
+- Dla każdego wyniku zestawia parametry rozpoznane w zapytaniu z parametrami w tytule oferty. Wykryte różnice i brakujące informacje są pokazywane jako ostrzeżenia do ręcznej weryfikacji.
+- Każda oferta otrzymuje lokalną ocenę jakości 0–100 opartą na dopasowaniu nazwy/modelu, znanym koszcie całkowitym, dostępności i zgodności rozpoznanych parametrów. To jawna heurystyka, a nie zewnętrzny model AI ani gwarancja jakości produktu.
+- Sygnały cenowe są liczone tylko wtedy, gdy są co najmniej trzy oferty z dokładnie zgodnym modelem i znanym kosztem całkowitym. Porównanie wykorzystuje medianę. Znacznie niższa cena oznacza jedynie „sprawdź ofertę”, a nie stwierdzenie oszustwa.
+- Sortowanie „Najlepsze dopasowanie” uwzględnia teraz ocenę jakości SmartCart Intelligence.
+- Moduł jest ładowany przed aplikacją, uwzględniony w cache PWA i sprawdzany przez `npm run check`.
+
+### Ograniczenia SmartCart 8.0
+
+- Parametry są wyciągane z tytułów ofert, a nie z pełnych kart technicznych producentów. Brak parametru w tytule nie oznacza, że produkt go nie ma.
+- Analiza cen porównuje tylko oferty z oznaczeniem dokładnego modelu. Nie porównuje bezkrytycznie cen różnych wariantów.
+- Serwis wyszukiwania nie dostarcza w obecnej integracji wiarygodnych opinii/recenzji dla każdej oferty, więc analiza recenzji nie jest jeszcze wdrożona.
+- Moduł nie używa zewnętrznego LLM; wynik jest lokalną, deterministyczną oceną z opisanymi regułami.
+
+### Testy SmartCart 8.0
+
+Testy obejmują ekstrakcję specyfikacji, konflikty i brakujące parametry, medianę, ograniczenie sygnałów cenowych do zgodnych modeli oraz niezmienność cen źródłowych.
