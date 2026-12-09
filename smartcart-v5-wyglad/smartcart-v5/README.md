@@ -89,3 +89,27 @@ To lokalny system reguł i heurystyk, a nie duży model językowy. Wynik zgodno�
 - Alerty nie działają w tle, nie wysyłają e-maili i nie gwarantują monitorowania cen bez otwarcia aplikacji.
 - Podstawowa obsługa PWA: manifest, rejestracja service workera i cache statycznego interfejsu do trybu offline. Wyszukiwanie ofert wymaga internetu i działającego API.
 - Dane alertów, historii, ulubionych i porównania pozostają na urządzeniu; konta i synchronizacja między urządzeniami nie są jeszcze wdrożone.
+
+
+## SmartCart 7.0 — stabilność, ranking i UX
+
+- Ranking „Najlepsze dopasowanie” sortuje wyniki według lokalnej oceny trafności, rozpoznanego budżetu i ceny całkowitej. To algorytm regułowy, nie zewnętrzny model AI.
+- Backend przechowuje krótką pamięć podręczną wyszukiwań (45 sekund, maksymalnie 100 zapytań), aby ograniczyć powtarzające się wywołania SerpApi.
+- Endpoint wyszukiwania ma limit 30 zapytań na minutę na adres klienta, walidację długości zapytania i nagłówki bezpieczeństwa.
+- Status `/api/health` pokazuje wersję aplikacji, konfigurację dostawcy wyszukiwania i liczbę wpisów cache — bez ujawniania klucza API.
+- Interfejs poprawia nawigację klawiaturą, widoczność fokusu, obsługę mniejszych ekranów i preferencję ograniczenia animacji.
+- Szybkie kolejne wyszukiwania nie nadpisują wyników nowszego zapytania odpowiedzią starszego.
+- Alert cenowy nie wyświetla ponownie tego samego komunikatu przy każdym wyszukiwaniu, jeśli cena nie spadła dalej.
+- Service worker otrzymał nową nazwę cache, aby wymusić odświeżenie zasobów po aktualizacji.
+- Testy obejmują cache i ograniczanie częstotliwości zapytań.
+
+### Ograniczenia, których nie należy mylić z gotowymi funkcjami
+
+- Alerty cenowe nadal sprawdzają próg wyłącznie przy kolejnym wyszukiwaniu w tej przeglądarce; nie działają w tle i nie wysyłają powiadomień push ani e-mail.
+- Historia cen jest zbierana od chwili używania aplikacji na danym urządzeniu; nie jest pełną archiwalną bazą rynku.
+- Dane użytkownika nadal są lokalne. Logowanie, konta, synchronizacja, skanowanie kodów kreskowych, kupony i automatyczne monitorowanie cen wymagają osobnych integracji i nie są deklarowane jako wdrożone.
+- Cache wyszukiwania jest pamięcią procesu serwera; po restarcie usługi zostaje wyczyszczony.
+
+### Kontrola jakości
+
+Uruchom `npm run check` oraz `npm test`. Endpoint diagnostyczny: `/api/health`.
