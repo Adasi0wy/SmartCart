@@ -484,8 +484,8 @@ function render() {
     const addButton = document.createElement('button');
     addButton.type = 'button'; addButton.className = 'add-basket-button';
     addButton.textContent = '＋ Dodaj produkt do koszyka';
-    addButton.disabled = offer.unavailable === true;
-    addButton.title = offer.unavailable ? 'Źródło oznacza ofertę jako niedostępną' : 'Dodaj ten produkt; optymalizator porówna sklepy dla całego koszyka';
+    addButton.disabled = false;
+    addButton.title = 'Dodaj sam produkt. Aktualne sklepy i ceny zostaną sprawdzone później.';
     addButton.addEventListener('click', () => addProductToBasket(offer));
     numbers.append(addButton);
     article.append(imageWrap, details, numbers); resultsEl.append(article);
