@@ -91,7 +91,7 @@ function updateTabCounts() {
 }
 function setTab(tab) {
   activeTab=tab;
-  document.querySelectorAll('.main-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  document.querySelectorAll('.main-tab').forEach(b=>{const active=b.dataset.tab===tab;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   document.querySelectorAll('.offers-only').forEach(el=>el.classList.toggle('hidden',tab!=='offers'));
   $('#results').classList.toggle('hidden',tab!=='offers');
   $('#savingsPanel').classList.toggle('hidden',tab!=='offers'||currentOffers.filter(o=>o.total!==null).length<2);
