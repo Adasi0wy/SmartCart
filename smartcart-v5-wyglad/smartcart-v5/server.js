@@ -7,6 +7,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const API_TIMEOUT_MS = 25000;
 const MAX_QUERY_LENGTH = 120;
 const { normalizeOffer, normalizeImmersiveStore } = require('./offers');
+const { annotateOffers } = require('./product-matcher');
+const { interpretQuery, rankOffers } = require('./smart-search');
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10kb' }));
@@ -57,7 +59,7 @@ async function fetchMoreSellers(product, apiKey, signal, maxPages) {
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'porownywarka-cen', version: '5.0.0' });
+  res.json({ ok: true, service: 'porownywarka-cen', version: '6.0.0' });
 });
 
 app.get('/api/search', async (req, res) => {
@@ -65,6 +67,7 @@ app.get('/api/search', async (req, res) => {
   if (q.length < 2 || q.length > MAX_QUERY_LENGTH) {
     return res.status(400).json({ error: `Wpisz nazwę produktu (2–${MAX_QUERY_LENGTH} znaków).` });
   }
+  const intent = interpretQuery(q);
   const apiKey = process.env.SERPAPI_KEY;
   if (!apiKey) {
     return res.status(503).json({ error: 'Brakuje klucza SerpApi. Skopiuj .env.example do .env i uzupełnij SERPAPI_KEY.' });
@@ -76,7 +79,7 @@ app.get('/api/search', async (req, res) => {
   const timeout = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
     const data = await serpApiRequest({
-      engine: 'google_shopping', q, api_key: apiKey, gl: 'pl', hl: 'pl', location: 'Poland'
+      engine: 'google_shopping', q: intent.searchQuery, api_key: apiKey, gl: 'pl', hl: 'pl', location: 'Poland'
     }, controller.signal);
     const shoppingResults = Array.isArray(data.shopping_results) ? data.shopping_results : [];
     const baseOffers = shoppingResults.map(normalizeOffer).filter(offer => offer.title);
@@ -96,12 +99,13 @@ app.get('/api/search', async (req, res) => {
 
     // Dedupe the same merchant/product link while retaining distinct stores.
     const seen = new Set();
-    const offers = [...baseOffers, ...expandedOffers].filter(offer => {
+    const dedupedOffers = [...baseOffers, ...expandedOffers].filter(offer => {
       const key = `${offer.store.toLowerCase()}|${offer.link || offer.title.toLowerCase()}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
+    const offers = annotateOffers(q, dedupedOffers);
     offers.sort((a, b) => {
       if (a.total === null && b.total === null) return (a.price ?? Infinity) - (b.price ?? Infinity);
       if (a.total === null) return 1;
@@ -116,6 +120,7 @@ app.get('/api/search', async (req, res) => {
       storeCount: storeNames.length,
       stores: storeNames,
       knownTotalCount: offers.filter(offer => offer.total !== null).length,
+      exactModelMatchCount: offers.filter(offer => offer.exactModelMatch).length,
       expandedProductCount: productsToExpand.length,
       expandedStoreOfferCount: expandedOffers.length,
       expansionFailures: expandedBatches.filter(result => result.status === 'rejected').length,

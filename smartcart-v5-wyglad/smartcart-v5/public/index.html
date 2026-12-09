@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#101827">
   <meta name="description" content="Porównuj ceny produktów i optymalizuj koszt całego koszyka wraz z dostawą.">
   <title>Porównywarka cen — SmartCart</title>
@@ -26,14 +28,14 @@
         <div class="search-input-wrap"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="Np. Kingston Fury 32GB DDR5 6000" minlength="2" maxlength="120" required autocomplete="off"></div>
         <button id="searchButton" type="submit">Szukaj ofert <span>→</span></button>
       </form>
-      <p class="hint">Najlepiej wpisz pełną nazwę i model produktu. Wyniki pochodzą z Google Shopping przez SerpApi.</p>
+      <div id="smartSearchInfo" class="smart-search-info hidden" aria-live="polite"></div>
       <div class="quick-searches"><span>Popularne przykłady:</span><button type="button" class="chip" data-query="Samsung 990 PRO 2TB">SSD 2 TB</button><button type="button" class="chip" data-query="Kingston Fury 32GB DDR5 6000">RAM DDR5</button><button type="button" class="chip" data-query="Logitech G Pro X Superlight 2">Mysz gamingowa</button></div>
     </section>
 
     <section class="toolbar">
       <div><p class="eyebrow">TWOJE WYNIKI</p><h2>Oferty sklepów</h2><p id="status" class="status">Wpisz produkt, aby rozpocząć wyszukiwanie.</p><div id="storeCoverage" class="store-coverage hidden" aria-live="polite"></div></div>
       <label class="sort-wrap">Sortuj według
-        <select id="sort"><option value="total">Najniższa cena z dostawą</option><option value="price">Najniższa cena produktu</option><option value="store">Nazwa sklepu A–Z</option></select>
+        <select id="sort"><option value="smart" selected>Najlepsze dopasowanie AI</option><option value="total">Najniższa cena z dostawą</option><option value="price">Najniższa cena produktu</option><option value="store">Nazwa sklepu A–Z</option></select>
       </label>
     </section>
 
@@ -53,15 +55,19 @@
 
     <nav class="main-tabs" aria-label="Sekcje SmartCart">
       <button class="main-tab active" data-tab="offers" type="button">⌕ Oferty</button>
+      <button class="main-tab" data-tab="compare" type="button">⇄ Porównaj <span id="tabCompareCount">0</span></button>
       <button class="main-tab" data-tab="basket" type="button">▣ Koszyk <span id="tabBasketCount">0</span></button>
       <button class="main-tab" data-tab="favorites" type="button">♡ Ulubione <span id="tabFavoriteCount">0</span></button>
       <button class="main-tab" data-tab="history" type="button">↗ Historia cen</button>
+      <button class="main-tab" data-tab="alerts" type="button">♢ Alerty <span id="tabAlertCount">0</span></button>
     </nav>
     <section id="savingsPanel" class="savings-panel hidden">
       <div><span class="summary-label">Różnica między najdroższą a najtańszą znalezioną ofertą</span><strong id="savingsAmount">—</strong><p id="savingsCaption">Dotyczy wyłącznie ofert znalezionych w bieżącym wyszukiwaniu.</p></div>
     </section>
     <section id="results" class="results" aria-live="polite"></section>
+    <section id="compareView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">PORÓWNAJ PRODUKTY</p><h2>Porównanie produktów</h2><p class="status">Dodaj maksymalnie 5 produktów z wyników wyszukiwania. Ceny są porównywane tylko wtedy, gdy znany jest pełny koszt z dostawą.</p></div></div><div id="compareList" class="compare-list"></div><button id="clearCompare" class="secondary-button" type="button">Wyczyść porównanie</button></section>
     <section id="favoritesView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">ZAPISANE PRODUKTY</p><h2>Ulubione</h2></div></div><div id="favoritesList" class="favorites-list"></div></section>
+    <section id="alertsView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">PRICE RADAR</p><h2>Alerty cenowe</h2><p class="status">Alerty działają w tej przeglądarce: sprawdzają próg podczas kolejnych wyszukiwań. Nie monitorują cen w tle.</p></div></div><div id="alertsList" class="alerts-list"></div></section>
     <section id="priceHistoryView" class="tab-view hidden"><div class="section-head"><div><p class="eyebrow">TWOJE DANE</p><h2>Historia cen</h2><p class="status">Historia jest zbierana od momentu wyszukiwania produktów w tej przeglądarce.</p></div></div><div id="priceHistoryList" class="price-history-list"></div></section>
 
     <section class="basket-panel tab-view hidden" id="basketPanel">
@@ -74,7 +80,8 @@
       <div id="basketResult" class="basket-result hidden" aria-live="polite"></div>
       <p class="basket-disclaimer">Optymalizacja obejmuje znalezione oferty z ceną i rozpoznanym kosztem dostawy. Koszt wysyłki dla jednego sklepu jest liczony raz według najwyższej rozpoznanej stawki z wybranych ofert (wariant ostrożny). Ostateczna dostawa, łączenie paczek i dostępność wymagają potwierdzenia w koszyku sklepu. Wyniki nie obejmują całego rynku.</p>
     </section>
-\n    <section class="history-panel">
+
+    <section class="history-panel">
       <div><h3>Ostatnie wyszukiwania</h3><p>Historia jest zapisywana tylko w tej przeglądarce.</p></div>
       <div id="history" class="history-list"><span class="muted">Brak historii.</span></div>
       <button id="clearHistory" class="text-button" type="button">Wyczyść historię</button>
@@ -84,5 +91,6 @@
   </main>
   <script src="basket-optimizer.js" defer></script>
   <script src="app.js" defer></script>
+  <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>
 </body>
 </html>

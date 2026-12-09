@@ -13,12 +13,16 @@ const summaryEl = $('#summary');
 let currentOffers = [];
 let lastQuery = '';
 let basket = []; // Każdy wpis przechowuje wszystkie znalezione oferty dla danego produktu.
+let compareItems = safeRead('smartcart-compare-v1', []);
+if (!Array.isArray(compareItems)) compareItems = [];
+compareItems = compareItems.slice(0, 5);
 const MAX_BASKET_PRODUCTS = 8;
 const MAX_BASKET_STORES = 15;
 
 const money = value => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(value);
 const FAVORITES_KEY = 'smartcart-favorites-v1';
 const PRICE_HISTORY_KEY = 'smartcart-price-history-v1';
+const PRICE_ALERTS_KEY = 'smartcart-price-alerts-v1';
 let activeTab = 'offers';
 function safeRead(key, fallback) {
   try { const value = JSON.parse(localStorage.getItem(key) || 'null'); return value ?? fallback; }
@@ -58,8 +62,30 @@ function updateSavings() {
   $('#savingsAmount').textContent=money(saving);
   $('#savingsCaption').textContent=`Różnica między ${money(Math.min(...values))} a ${money(Math.max(...values))}; ${known.length} znalezionych ofert. To nie jest gwarantowana oszczędność względem całego rynku.`;
 }
+function getPriceAlerts(){const value=safeRead(PRICE_ALERTS_KEY,[]);return Array.isArray(value)?value:[];}
+function updateAlertCount(){const el=$('#tabAlertCount');if(el)el.textContent=String(getPriceAlerts().length);}
+function createPriceAlert(){
+  const known=currentOffers.filter(o=>o.total!==null&&!o.unavailable);
+  if(!lastQuery||!known.length){showNotice('Nie ma ofert z potwierdzoną ceną całkowitą, dla których można ustawić alert.');return;}
+  const current=Math.min(...known.map(o=>o.total));
+  const raw=window.prompt(`Najniższa znana cena to ${money(current)}. Przy jakiej cenie mam pokazać alert? Wpisz kwotę w zł.`);
+  if(raw===null)return;const target=Number(String(raw).replace(',','.'));
+  if(!Number.isFinite(target)||target<=0){showNotice('Podaj poprawną kwotę większą od zera.');return;}
+  const alerts=getPriceAlerts();
+  if(alerts.some(a=>a.query.toLowerCase()===lastQuery.toLowerCase()&&a.target===target)){showNotice('Taki alert już istnieje.');return;}
+  alerts.unshift({id:`${Date.now()}-${Math.random().toString(36).slice(2,7)}`,query:lastQuery,target,createdAt:new Date().toISOString(),lastTriggeredAt:null});
+  safeWrite(PRICE_ALERTS_KEY,alerts.slice(0,50));updateAlertCount();renderPriceAlerts();showNotice(`Ustawiono alert dla „${lastQuery}” poniżej ${money(target)}.`);
+}
+function checkPriceAlerts(query,offers){
+  const alerts=getPriceAlerts();let changed=false;const known=offers.filter(o=>o.total!==null&&!o.unavailable);
+  if(!known.length)return;const lowest=Math.min(...known.map(o=>o.total));
+  alerts.forEach(a=>{if(a.query.toLowerCase()===query.toLowerCase()&&lowest<=a.target){a.lastTriggeredAt=new Date().toISOString();a.lastSeenPrice=lowest;changed=true;showNotice(`♢ ALERT CENOWY: ${a.query} kosztuje teraz ${money(lowest)} (próg ${money(a.target)}).`);}});
+  if(changed)safeWrite(PRICE_ALERTS_KEY,alerts);updateAlertCount();
+}
+function renderPriceAlerts(){const target=$('#alertsList');if(!target)return;target.replaceChildren();const alerts=getPriceAlerts();if(!alerts.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Nie masz jeszcze alertów. Wyszukaj produkt i ustaw próg cenowy przy jednej z ofert.';target.append(empty);return;}alerts.forEach(a=>{const card=document.createElement('article');card.className='alert-card';const info=document.createElement('div');const title=document.createElement('strong');title.textContent=a.query;const detail=document.createElement('p');detail.textContent=`Powiadom przy cenie ≤ ${money(a.target)}${a.lastTriggeredAt?` · Ostatnio wykryto ${money(a.lastSeenPrice)} (${new Date(a.lastTriggeredAt).toLocaleString('pl-PL')})`:' · Oczekuje na kolejne wyszukiwanie'}`;info.append(title,detail);const remove=document.createElement('button');remove.type='button';remove.className='remove-basket';remove.textContent='Usuń';remove.addEventListener('click',()=>{safeWrite(PRICE_ALERTS_KEY,getPriceAlerts().filter(x=>x.id!==a.id));renderPriceAlerts();updateAlertCount();});card.append(info,remove);target.append(card);});}
 function updateTabCounts() {
   $('#tabBasketCount').textContent=String(basket.length);
+  $('#tabCompareCount').textContent=String(compareItems.length);
   $('#tabFavoriteCount').textContent=String(getFavorites().length);
 }
 function setTab(tab) {
@@ -69,10 +95,60 @@ function setTab(tab) {
   $('#results').classList.toggle('hidden',tab!=='offers');
   $('#savingsPanel').classList.toggle('hidden',tab!=='offers'||currentOffers.filter(o=>o.total!==null).length<2);
   $('#basketPanel').classList.toggle('hidden',tab!=='basket');
+  $('#compareView').classList.toggle('hidden',tab!=='compare');
+  if(tab==='compare') renderCompare();
   $('#favoritesView').classList.toggle('hidden',tab!=='favorites');
   $('#priceHistoryView').classList.toggle('hidden',tab!=='history');
+  $('#alertsView').classList.toggle('hidden',tab!=='alerts');
+  if(tab==='alerts') renderPriceAlerts();
   if(tab==='favorites') renderFavorites();
   if(tab==='history') renderPriceHistory();
+}
+function addToCompare() {
+  if (!lastQuery || !currentOffers.length) return;
+  if (compareItems.some(item => item.query.toLocaleLowerCase('pl') === lastQuery.toLocaleLowerCase('pl'))) {
+    showNotice('Ten produkt jest już w porównaniu.');
+    return;
+  }
+  if (compareItems.length >= 5) {
+    showNotice('Porównanie obsługuje maksymalnie 5 produktów. Usuń jeden, aby dodać kolejny.');
+    return;
+  }
+  compareItems.push({ query: lastQuery, offers: currentOffers.slice(0, 30), addedAt: new Date().toISOString() });
+  safeWrite('smartcart-compare-v1', compareItems);
+  updateTabCounts();
+  showNotice(`Dodano „${lastQuery}” do porównania.`);
+}
+function renderCompare() {
+  const target = $('#compareList');
+  target.replaceChildren();
+  if (!compareItems.length) {
+    const empty = document.createElement('div'); empty.className='empty';
+    empty.textContent='Nie dodano jeszcze produktów. Wróć do Ofert, wyszukaj produkt i kliknij „Porównaj”.';
+    target.append(empty); return;
+  }
+  compareItems.forEach((item, index) => {
+    const card=document.createElement('article'); card.className='compare-card';
+    const head=document.createElement('div'); head.className='compare-card-head';
+    const title=document.createElement('strong'); title.textContent=item.query;
+    const remove=document.createElement('button'); remove.type='button'; remove.className='remove-basket'; remove.textContent='Usuń';
+    remove.addEventListener('click',()=>{compareItems.splice(index,1);safeWrite('smartcart-compare-v1',compareItems);renderCompare();updateTabCounts();});
+    head.append(title,remove); card.append(head);
+    const known=item.offers.filter(o=>o.total!==null).sort((x,y)=>x.total-y.total);
+    const info=document.createElement('p'); info.className='compare-meta';
+    info.textContent=known.length ? `Najniższa znana cena z dostawą: ${money(known[0].total)} · ${known[0].store}` : 'Brak ofert z pełnym kosztem dostawy';
+    card.append(info);
+    const list=document.createElement('div');list.className='compare-offers';
+    item.offers.slice().sort((x,y)=>(x.total??Infinity)-(y.total??Infinity)).slice(0,3).forEach(offer=>{
+      const row=document.createElement('div');row.className='compare-offer-row';
+      const store=document.createElement('span');store.textContent=offer.store;
+      const price=document.createElement('strong');price.textContent=offer.total===null?'Nieznana suma':money(offer.total);
+      row.append(store,price);
+      if(offer.link){const link=document.createElement('a');link.href=offer.link;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Oferta ↗';row.append(link);}
+      list.append(row);
+    });
+    card.append(list);target.append(card);
+  });
 }
 function renderFavorites() {
   const target=$('#favoritesList'); target.replaceChildren();
@@ -170,6 +246,12 @@ function updateSummary() {
   $('#bestStore').textContent = complete.length ? complete[0].store : '—';
   $('#knownCount').textContent = `${complete.length} / ${currentOffers.length}`;
 }
+function calculateOfferTotal(offer, deliveryCost) {
+  const amount=Number(deliveryCost);
+  if(offer.price===null||!Number.isFinite(amount)||amount<0||amount>10000)return null;
+  return Math.round((offer.price+amount)*100)/100;
+}
+
 function render() {
   const offers = filteredOffers();
   resultsEl.replaceChildren();
@@ -197,22 +279,49 @@ function render() {
     if(favicon){const logo=document.createElement('img');logo.src=favicon;logo.alt='';logo.className='store-logo';logo.loading='lazy';logo.onerror=()=>logo.remove();storeLine.append(logo);}
     storeLine.append(store);details.append(storeLine, availability);
     if (isBest) { const tag = document.createElement('span'); tag.className = 'best-tag'; tag.textContent = 'NAJTANIEJ Z DOSTAWĄ'; details.append(tag); }
+    if (offer.matchLabel) {
+      const matchTag=document.createElement('span');
+      matchTag.className='match-tag'+(offer.exactModelMatch?' exact':'');
+      matchTag.textContent=`${offer.matchLabel} · ${offer.matchScore}%`;
+      matchTag.title='Automatyczna ocena podobieństwa nazwy. Przed zakupem sprawdź pełny model, pamięć, kolor i wariant.';
+      details.append(matchTag);
+    }
     const numbers = document.createElement('div'); numbers.className = 'numbers';
     const total = document.createElement('strong'); total.className = `total${offer.total === null ? ' unknown' : ''}`;
-    total.textContent = offer.total === null ? 'Nieznana suma' : money(offer.total);
+    total.textContent = offer.total === null ? 'Uzupełnij dostawę' : money(offer.total);
     const breakdown = document.createElement('p'); breakdown.className = 'breakdown';
     breakdown.textContent = `Produkt: ${offer.price === null ? offer.priceText : money(offer.price)} · Dostawa: ${offer.delivery === null ? offer.deliveryText : (offer.delivery === 0 ? 'Darmowa' : money(offer.delivery))}`;
     numbers.append(total, breakdown);
+    if(offer.price!==null){
+      const deliveryLabel=document.createElement('label');deliveryLabel.className='manual-delivery-label';deliveryLabel.textContent=offer.delivery===null?'Podaj dostawę (zł)':'Koszt dostawy (zł)';
+      const deliveryInput=document.createElement('input');deliveryInput.type='number';deliveryInput.min='0';deliveryInput.max='10000';deliveryInput.step='0.01';deliveryInput.inputMode='decimal';deliveryInput.placeholder='Wpisz koszt';deliveryInput.className='manual-delivery-input';deliveryInput.setAttribute('aria-label',`Koszt dostawy dla ${offer.store}`);
+      if(Number.isFinite(offer.manualDelivery))deliveryInput.value=String(offer.manualDelivery);else if(offer.delivery!==null)deliveryInput.value=String(offer.delivery);
+      deliveryInput.addEventListener('change',()=>{
+        const raw=deliveryInput.value.trim();
+        if(raw===''){delete offer.manualDelivery;offer.delivery=null;offer.deliveryText='Koszt dostawy nieznany';offer.total=null;}
+        else {const amount=Number(raw.replace(',','.'));if(!Number.isFinite(amount)||amount<0||amount>10000){showNotice('Wpisz koszt dostawy od 0 do 10 000 zł.');deliveryInput.value='';return;}
+          offer.manualDelivery=amount;offer.delivery=amount;offer.deliveryText=amount===0?'Darmowa dostawa':money(amount);offer.total=calculateOfferTotal(offer,amount);}
+        render();updateSummary();updateSavings();
+      });
+      deliveryLabel.append(deliveryInput);numbers.append(deliveryLabel);
+    }
     if (offer.link) {
       const link = document.createElement('a'); link.className = 'open-link'; link.href = offer.link;
       link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Otwórz ofertę ↗'; numbers.append(link);
     }
+    const alertButton=document.createElement('button');alertButton.type='button';alertButton.className='favorite-toggle';alertButton.textContent='♢ Ustaw alert cenowy';alertButton.addEventListener('click',createPriceAlert);numbers.append(alertButton);
     const favoriteButton=document.createElement('button');
     favoriteButton.type='button';favoriteButton.className='favorite-toggle';
     favoriteButton.textContent=isFavorite(offer)?'♥ Zapisano':'♡ Ulubione';
     favoriteButton.setAttribute('aria-label',isFavorite(offer)?'Usuń z ulubionych':'Dodaj do ulubionych');
     favoriteButton.addEventListener('click',()=>toggleFavorite(offer));
     numbers.append(favoriteButton);
+    const compareButton=document.createElement('button');
+    compareButton.type='button'; compareButton.className='favorite-toggle';
+    compareButton.textContent=compareItems.some(item=>item.query.toLocaleLowerCase('pl')===lastQuery.toLocaleLowerCase('pl'))?'✓ W porównaniu':'⇄ Porównaj';
+    compareButton.disabled=compareItems.some(item=>item.query.toLocaleLowerCase('pl')===lastQuery.toLocaleLowerCase('pl'))||compareItems.length>=5;
+    compareButton.addEventListener('click',addToCompare);
+    numbers.append(compareButton);
     const addButton = document.createElement('button');
     addButton.type = 'button'; addButton.className = 'add-basket-button';
     addButton.textContent = '＋ Dodaj produkt do koszyka';
@@ -310,6 +419,7 @@ function optimizeBasket() {
   output.classList.remove('hidden');
 }
 $('#optimizeBasket').addEventListener('click', optimizeBasket);
+$('#clearCompare').addEventListener('click',()=>{compareItems=[];safeWrite('smartcart-compare-v1',compareItems);renderCompare();updateTabCounts();});
 $('#clearBasket').addEventListener('click', () => { basket=[]; renderBasket(); });
 
 async function search(rawQuery) {
@@ -326,7 +436,23 @@ async function search(rawQuery) {
     if (!response.ok) throw new Error(data.error || `Błąd serwera (${response.status}).`);
     currentOffers = Array.isArray(data.offers) ? data.offers : [];
     recordPriceHistory(q,currentOffers);
-    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów dla „${data.query}”. Rozszerzono oferty ${data.expandedProductCount || 0} produktów o dodatkowych sprzedawców.`;
+    checkPriceAlerts(q,currentOffers);
+    const intent=data.interpretedQuery||{};
+    const smartInfo=$('#smartSearchInfo');
+    const summary=Array.isArray(intent.summary)?intent.summary:[];
+    smartInfo.replaceChildren();
+    if(summary.length){
+      const label=document.createElement('strong');label.textContent='Smart Search rozpoznał:';
+      const chips=document.createElement('div');chips.className='smart-search-chips';
+      summary.forEach(value=>{const chip=document.createElement('span');chip.className='smart-search-chip';chip.textContent=value;chips.append(chip);});
+      smartInfo.append(label,chips);smartInfo.classList.remove('hidden');
+    }else{smartInfo.classList.add('hidden');}
+    if(intent.corrections?.length){
+      const note=document.createElement('p');note.className='smart-search-note';
+      note.textContent='Możliwa korekta: '+intent.corrections.map(x=>`${x.from} → ${x.to}`).join(', ');
+      smartInfo.append(note);
+    }
+    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów. Smart Search ocenił zgodność ${data.exactModelMatchCount || 0} ofert z oznaczeniem modelu. Ranking uwzględnia trafność, budżet i cenę z dostawą.`;
     const coverage = $('#storeCoverage');
     coverage.textContent = data.stores && data.stores.length ? `Sklepy znalezione w tej sesji: ${data.stores.join(' · ')}` : '';
     coverage.classList.toggle('hidden', !(data.stores && data.stores.length));
@@ -337,7 +463,7 @@ async function search(rawQuery) {
     if (!currentOffers.length) showNotice('Nie znaleziono ofert. Spróbuj wpisać dokładniejszą nazwę lub numer modelu.');
     saveHistory(q); updateSummary(); updateSavings(); render();
   } catch (error) {
-    currentOffers = []; resultsEl.replaceChildren(); statusEl.textContent = 'Wyszukiwanie nie powiodło się.'; $('#storeCoverage').classList.add('hidden');
+    currentOffers = []; resultsEl.replaceChildren(); statusEl.textContent = 'Wyszukiwanie nie powiodło się.'; $('#storeCoverage').classList.add('hidden'); $('#smartSearchInfo').classList.add('hidden');
     showNotice(error.message || 'Wystąpił nieznany błąd.');
   } finally {
     button.disabled = false; button.innerHTML = 'Szukaj ofert <span>→</span>';
@@ -357,8 +483,10 @@ document.querySelectorAll('[data-query]').forEach(chip => chip.addEventListener(
 renderHistory();
 renderBasket();
 updateTabCounts();
+renderCompare();
 document.querySelectorAll('.main-tab').forEach(tab=>tab.addEventListener('click',()=>setTab(tab.dataset.tab)));
 renderFavorites();
+updateAlertCount();
 
 // Umożliwia uruchomienie wyszukiwania z poziomu konsoli tylko do diagnostyki.
 window.smartCartSearch = search;
