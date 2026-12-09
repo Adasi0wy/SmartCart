@@ -148,3 +148,21 @@ Uruchom `npm run check` oraz `npm test`. Endpoint diagnostyczny: `/api/health`.
 ### Testy SmartCart 8.0
 
 Testy obejmują ekstrakcję specyfikacji, konflikty i brakujące parametry, medianę, ograniczenie sygnałów cenowych do zgodnych modeli oraz niezmienność cen źródłowych.
+
+
+## SmartCart 9.0 — uniwersalne porównywanie parametrów
+
+- Moduł Intelligence rozpoznaje kategorię produktu na podstawie zapytania i dobiera do niej zestaw cech.
+- Kategorie obejmują m.in. telefony, laptopy, monitory, wędki, kołowrotki, lodówki, opony, samochody i buty.
+- Porównywane cechy są wyświetlane z czytelnymi etykietami, np. długość, ciężar wyrzutowy, przełożenie, rozmiar opony, sezon, materiał, rozmiar buta, pojemność, klasa energetyczna, rozdzielczość i matryca.
+- Parametry są zestawiane pomiędzy zapytaniem użytkownika a tytułem znalezionej oferty. Konflikt oznacza wykrytą różnicę, a brak oznacza wyłącznie, że informacji nie znaleziono w tytule.
+- Dla nieznanych kategorii nadal działają ogólne rozpoznawanie koloru, wagi, mocy, wymiarów i pojemności.
+- Interfejs pokazuje wykrytą kategorię oraz nazwy rozpoznanych parametrów.
+- Dodano testy dla wędek, butów, opon, lodówek, monitorów i brakujących danych.
+
+### Ograniczenia SmartCart 9.0
+
+- To rozszerzalny system reguł lokalnych, a nie model AI ani katalog wszystkich specyfikacji świata. Lista kategorii i wzorców będzie wymagała dalszego rozbudowywania.
+- Analiza wykorzystuje tekst zapytania i tytuł oferty. Nie pobiera automatycznie pełnych kart technicznych producenta.
+- Nie każdy parametr da się wywnioskować z nazwy. Brak danych nie jest dowodem, że produkt nie ma danej cechy.
+- Różne jednostki i odmienne zapisy mogą wymagać normalizacji; przed zakupem należy zweryfikować specyfikację u sprzedawcy.

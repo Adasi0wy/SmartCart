@@ -340,6 +340,10 @@ function render() {
       details.append(matchTag);
     }
     if (offer.intelligence) {
+      const category = document.createElement('span');
+      category.className = 'intelligence-category';
+      category.textContent = `Kategoria: ${offer.intelligence.category.label}`;
+      details.append(category);
       const quality = document.createElement('span');
       quality.className = 'intelligence-quality';
       quality.textContent = `Ocena oferty: ${offer.intelligence.qualityScore}/100 · ${offer.intelligence.qualityLabel}`;
@@ -348,7 +352,8 @@ function render() {
         const specs = document.createElement('div'); specs.className = 'intelligence-specs';
         offer.intelligence.specs.forEach(spec => {
           const chip = document.createElement('span'); chip.className = 'intelligence-chip';
-          chip.textContent = spec.value; specs.append(chip);
+          const labels = { storage:'Pamięć', ram:'RAM', battery:'Bateria', screen:'Ekran', refreshRate:'Odświeżanie', camera:'Aparat', cpu:'Procesor', gpu:'Grafika', resolution:'Rozdzielczość', panel:'Matryca', response:'Czas reakcji', length:'Długość', castingWeight:'Ciężar wyrzutowy', sections:'Sekcje', material:'Materiał', action:'Akcja', size:'Rozmiar', gearRatio:'Przełożenie', bearings:'Łożyska', drag:'Hamulec', retrieve:'Nawój', volume:'Pojemność', energyClass:'Klasa energ.', noise:'Hałas', noFrost:'No Frost', dimensions:'Wymiary', tireSize:'Rozmiar opony', loadIndex:'Indeks nośności', speedIndex:'Indeks prędkości', season:'Sezon', engine:'Silnik', power:'Moc', fuel:'Paliwo', gearbox:'Skrzynia', purpose:'Przeznaczenie', weight:'Waga', color:'Kolor', capacity:'Pojemność' };
+          chip.textContent = `${labels[spec.key] || spec.key}: ${spec.value}`; specs.append(chip);
         });
         details.append(specs);
       }
