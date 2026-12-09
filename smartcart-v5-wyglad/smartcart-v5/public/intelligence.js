@@ -13,12 +13,15 @@ function extractSpecs(value) {
   const text = String(value || '').replace(/\s+/g, ' ');
   const specs = {};
   for (const [key, pattern] of Object.entries(SPEC_PATTERNS)) {
+    if (key === 'storage') continue;
     const match = text.match(pattern);
     if (match) specs[key] = match[1].replace(/\s+/g, ' ').trim();
   }
-  if (specs.ram && specs.storage && normalizeSpec(specs.ram).startsWith(normalizeSpec(specs.storage))) {
-    delete specs.storage;
-  }
+  const ramCapacity = specs.ram && specs.ram.match(/\b\d{1,3}\s?gb\b/i);
+  const storageCandidates = [...text.matchAll(/\b(\d{1,4}(?:[.,]\d+)?\s?(?:tb|gb))\b/ig)]
+    .map(match => match[1].replace(/\s+/g, ' ').trim());
+  const storage = storageCandidates.find(value => !ramCapacity || normalizeSpec(value) !== normalizeSpec(ramCapacity[0]));
+  if (storage) specs.storage = storage;
   return specs;
 }
 
