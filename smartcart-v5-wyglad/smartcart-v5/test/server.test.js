@@ -167,3 +167,45 @@ test('cache wyszukiwania zwraca kopię danych i wygasa po TTL', () => {
   assert.equal(getCached(key, 1002).offers[0].price, 123);
   assert.equal(getCached(key, 46_001), null);
 });
+
+
+const { rankComparisonOffers, summarizeComparison, getComparisonMatchLabel } = require('../public/comparison');
+
+test('porównanie sortuje tylko znane koszty całkowite przed nieznanymi', () => {
+  const ranked = rankComparisonOffers([
+    { store: 'Sklep A', price: 90, total: null, deliveryText: 'Dostawa nieznana' },
+    { store: 'Sklep B', price: 100, total: 110 },
+    { store: 'Sklep C', price: 80, total: 105 }
+  ]);
+  assert.deepEqual(ranked.map(offer => offer.store), ['Sklep C', 'Sklep B', 'Sklep A']);
+});
+
+test('porównanie umieszcza niedostępne oferty na końcu i usuwa duplikaty', () => {
+  const ranked = rankComparisonOffers([
+    { store: 'Sklep A', link: 'https://a.example/p', total: 100 },
+    { store: 'Sklep A', link: 'https://a.example/p', total: 100 },
+    { store: 'Sklep B', link: 'https://b.example/p', total: 50, unavailable: true }
+  ]);
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0].store, 'Sklep A');
+  assert.equal(ranked[1].unavailable, true);
+});
+
+test('podsumowanie nie uznaje nieznanej dostawy za pełny koszt', () => {
+  const summary = summarizeComparison({ offers: [
+    { store: 'Sklep A', price: 90, total: null, matchScore: 99 },
+    { store: 'Sklep B', price: 100, total: 110, exactModelMatch: true },
+    { store: 'Sklep C', price: 80, total: 100, unavailable: true }
+  ]});
+  assert.equal(summary.offerCount, 3);
+  assert.equal(summary.availableCount, 2);
+  assert.equal(summary.knownTotalCount, 1);
+  assert.equal(summary.bestOffer.store, 'Sklep B');
+  assert.equal(summary.exactModelCount, 1);
+});
+
+test('etykieta dopasowania odróżnia zgodny model od samej nazwy', () => {
+  assert.equal(getComparisonMatchLabel({ exactModelMatch: true, matchScore: 80 }), 'Zgodny model');
+  assert.equal(getComparisonMatchLabel({ exactModelMatch: false, matchScore: 50 }), 'Sprawdź wariant');
+  assert.equal(getComparisonMatchLabel({}), 'Dopasowanie nieznane');
+});
