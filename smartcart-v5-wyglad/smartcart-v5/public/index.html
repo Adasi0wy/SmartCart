@@ -92,10 +92,11 @@
 
     <footer><strong>Ważne:</strong> ceny i dostępność mogą się zmieniać. Ranking ceny całkowitej obejmuje wyłącznie oferty z rozpoznanym kosztem dostawy. Pozostałe oferty są pokazane osobno. Przed zakupem sprawdź cenę i dostawę w koszyku sklepu.</footer>
   </main>
-  <script src="basket-optimizer.js" defer></script>
-  <script src="comparison.js" defer></script>
-  <script src="intelligence.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="/basket-optimizer.js?v=9.0.1" defer></script>
+  <script src="/comparison.js?v=9.0.1" defer></script>
+  <!-- Load intelligence synchronously before app.js so the global API always exists. -->
+  <script src="/intelligence.js?v=9.0.1"></script>
+  <script src="/app.js?v=9.0.1" defer></script>
   <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>
 </body>
 </html>
