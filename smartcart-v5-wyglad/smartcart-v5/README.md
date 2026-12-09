@@ -113,3 +113,17 @@ To lokalny system reguł i heurystyk, a nie duży model językowy. Wynik zgodno�
 ### Kontrola jakości
 
 Uruchom `npm run check` oraz `npm test`. Endpoint diagnostyczny: `/api/health`.
+
+
+## SmartCart 7.2 — porównanie produktów i ofert
+
+- Widok porównania pokazuje podsumowanie zapisanych wyszukiwań, liczbę ofert, liczbę ofert z pełnym kosztem oraz liczbę dokładnych dopasowań modelu.
+- Dla każdego wyszukiwania prezentowanych jest do pięciu najlepszych ofert sprzedawców wraz z ceną produktu, informacją o dostawie, kosztem całkowitym, oceną dopasowania i linkiem do oferty.
+- Oferty z nieznanym kosztem dostawy nie są przedstawiane jako najtańsze całkowite. Oferty oznaczone jako niedostępne są przesuwane na koniec i nie wygrywają rankingu.
+- Duplikaty tego samego sklepu i adresu oferty są usuwane w widoku porównania.
+- Logika porównania znajduje się w `public/comparison.js` i jest testowana niezależnie od interfejsu.
+- Moduł porównania jest dołączony do cache PWA.
+
+### Kontrola jakości
+
+`npm run check` sprawdza składnię modułu porównania, a `npm test` obejmuje sortowanie, duplikaty, nieznane dostawy, dostępność i etykiety dopasowania.
