@@ -1,8 +1,8 @@
 {
   "name": "porownywarka-cen",
-  "version": "7.0.0",
+  "version": "7.2.0",
   "private": true,
-  "description": "SmartCart 7.0 — porównywarka ofert, ranking dopasowania, koszyk i Price Radar",
+  "description": "SmartCart 7.2 — inteligentna porównywarka ofert, koszyk i Price Radar",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
