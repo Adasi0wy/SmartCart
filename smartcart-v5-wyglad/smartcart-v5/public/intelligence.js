@@ -16,6 +16,9 @@ function extractSpecs(value) {
     const match = text.match(pattern);
     if (match) specs[key] = match[1].replace(/\s+/g, ' ').trim();
   }
+  if (specs.ram && specs.storage && normalizeSpec(specs.ram).startsWith(normalizeSpec(specs.storage))) {
+    delete specs.storage;
+  }
   return specs;
 }
 
