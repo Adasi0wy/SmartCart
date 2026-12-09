@@ -2,6 +2,12 @@
 // Only facts explicitly present in the search query or offer title are compared.
 // Missing title data is reported as unknown, never treated as a product defect.
 const COMMON_PATTERNS = {
+  ram: /(\\b(?:4|6|8|12|16|18|24|32|36|48|64|96|128)\\s?gb\\s?(?:ram|ddr[345])\\b|\\bddr[345]\\s?\\d{1,2}\\s?gb\\b)/i,
+  storage: /(\\b\\d{2,4}(?:[.,]\\d+)?\\s?(?:tb|gb)\\b)/i,
+  refreshRate: /(\\b(?:60|75|90|100|120|144|165|180|200|240|280|300|360)\\s?hz\\b)/i,
+  screen: /(\\b\\d{1,2}(?:[.,]\\d)?\\s?(?:in|inch|cali|")\\b)/i,
+  gpu: /(\\b(?:rtx\\s?\\d{4}(?:\\s?ti)?|rx\\s?\\d{4}(?:\\s?xt)?|radeon\\s?\\w+|geforce\\s?\\w+)\\b)/i,
+  cpu: /(\\b(?:ryzen\\s?[3579]\\s?\\d{4,5}\\w*|core\\s?i[3579]-?\\d{4,5}\\w*|ultra\\s?[3579]\\s?\\d{3}\\w*)\\b)/i,
   color: /(?:^|\b)(black|white|czarny|czarna|czarne|biały|biała|białe|silver|srebrny|blue|niebieski|red|czerwony|green|zielony|pink|różowy)(?:\b|$)/i,
   weight: /(\b\d+(?:[.,]\d+)?\s?(?:kg|g)\b)/i,
   power: /(\b\d{2,5}\s?w\b)/i,
@@ -84,6 +90,8 @@ function extractSpecs(value, categoryHint) {
   }
   // Keep RAM and storage distinct in electronics titles.
   if (specs.ram && specs.storage && normalizeSpec(specs.ram) === normalizeSpec(specs.storage)) delete specs.storage;
+  if (specs.volume) delete specs.capacity;
+  if (specs.castingWeight) delete specs.weight;
   return specs;
 }
 
