@@ -307,3 +307,21 @@ test('ładuje moduł inteligencji synchronicznie przed aplikacją i wersjonuje z
   assert.notEqual(app, -1, 'aplikacja musi używać wersjonowanego adresu');
   assert.ok(intelligence < app, 'moduł inteligencji musi być przed app.js');
 });
+
+test('odczytuje szczegóły produktu z metadanych i schema.org Product', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<title>Test</title><meta property="og:title" content="Wędka testowa"><script type="application/ld+json">{"@type":"Product","name":"Wędka spinningowa X","brand":{"name":"TestBrand"},"model":"X-240","sku":"ABC","offers":{"price":"199.99","priceCurrency":"PLN","availability":"https://schema.org/InStock"},"additionalProperty":[{"name":"Długość","value":"2,4 m"}]}</script>';
+  const result = extractProductDetails(html, 'https://example.com/product');
+  assert.equal(result.title, 'Wędka spinningowa X');
+  assert.equal(result.brand, 'TestBrand');
+  assert.equal(result.model, 'X-240');
+  assert.equal(result.price, '199.99');
+  assert.equal(result.attributes[0].value, '2,4 m');
+});
+
+test('blokuje lokalne i niebezpieczne adresy podczas pobierania szczegółów', () => {
+  const { validateProductUrl } = require('../product-details');
+  assert.throws(() => validateProductUrl('file:///etc/passwd'));
+  assert.throws(() => validateProductUrl('http://localhost/admin'));
+  assert.throws(() => validateProductUrl('http://127.0.0.1/'));
+});
