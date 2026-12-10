@@ -325,3 +325,20 @@ test('blokuje lokalne i niebezpieczne adresy podczas pobierania szczegółów', 
   assert.throws(() => validateProductUrl('http://localhost/admin'));
   assert.throws(() => validateProductUrl('http://127.0.0.1/'));
 });
+
+const { marketplaceLabel } = require('../server');
+test('rozpoznaje obsługiwane marketplace i sklepy, ale odrzuca obce domeny', () => {
+  assert.equal(marketplaceLabel('https://allegro.pl/oferta/test-123'), 'Allegro');
+  assert.equal(marketplaceLabel('https://www.ceneo.pl/123'), 'Ceneo');
+  assert.equal(marketplaceLabel('https://www.x-kom.pl/p/123'), 'x-kom');
+  assert.equal(marketplaceLabel('https://example.com/product'), '');
+  assert.equal(marketplaceLabel('https://allegro.pl.evil.example/item'), '');
+});
+const { extractProductDetails } = require('../product-details');
+test('odczytuje cenę, walutę i jawną dostawę ze Schema.org na stronie sklepu', () => {
+  const html = '<title>Produkt testowy</title><script type="application/ld+json">{"@type":"Product","name":"Produkt testowy","offers":{"@type":"Offer","price":"199.99","priceCurrency":"PLN","shippingDetails":{"shippingRate":{"value":"12.99","currency":"PLN"}}}}</script>';
+  const details = extractProductDetails(html, 'https://allegro.pl/oferta/test');
+  assert.equal(details.price, '199.99');
+  assert.equal(details.currency, 'PLN');
+  assert.equal(details.delivery, 'Dostawa: 12.99 zł');
+});
