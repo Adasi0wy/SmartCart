@@ -91,9 +91,9 @@ async function fetchMarketplaceOffers(query, apiKey, signal, maxPages = 8) {
   const selected = results.filter(item => item.link && marketplaceLabel(item.link)).slice(0, maxPages);
   const settled = await Promise.allSettled(selected.map(async (item, index) => {
     const store = marketplaceLabel(item.link);
-    const details = await fetchProductDetails(item.link);
+    const details = await fetchProductDetails(item.link, fetch, MARKETPLACE_HOSTS);
     const price = details.price !== '' && Number.isFinite(Number(String(details.price).replace(',', '.'))) ? Number(String(details.price).replace(',', '.')) : null;
-    return normalizeOffer({ title: details.title || item.title, source: store, extracted_price: price, currency: details.currency || '', availability: details.availability || '', link: details.url || item.link, thumbnail: details.image || '', details_and_offers: details.description || '' }, 20000 + index);
+    return normalizeOffer({ title: details.title || item.title, source: store, extracted_price: price, currency: details.currency || 'UNKNOWN', delivery: details.delivery || '', availability: details.availability || '', link: details.url || item.link, thumbnail: details.image || '', details_and_offers: details.description || '' }, 20000 + index);
   }));
   return { offers: settled.filter(item => item.status === 'fulfilled').map(item => item.value), resultCount: selected.length, pageReadFailures: settled.filter(item => item.status === 'rejected').length };
 }
