@@ -76,6 +76,28 @@ async function serpApiRequest(params, signal) {
   return data;
 }
 
+const MARKETPLACE_HOSTS = ['allegro.pl','ceneo.pl','skapiec.pl','morele.net','x-kom.pl','mediaexpert.pl','euro.com.pl','decathlon.pl'];
+function marketplaceLabel(urlValue) {
+  try {
+    const host = new URL(urlValue).hostname.toLowerCase().replace(/^www\\./, '');
+    if (!MARKETPLACE_HOSTS.some(domain => host === domain || host.endsWith('.' + domain))) return '';
+    return ({'allegro.pl':'Allegro','ceneo.pl':'Ceneo','skapiec.pl':'Skąpiec','morele.net':'Morele.net','x-kom.pl':'x-kom','mediaexpert.pl':'Media Expert','euro.com.pl':'RTV EURO AGD','decathlon.pl':'Decathlon'})[MARKETPLACE_HOSTS.find(domain => host === domain || host.endsWith('.' + domain))] || host;
+  } catch { return ''; }
+}
+async function fetchMarketplaceOffers(query, apiKey, signal, maxPages = 8) {
+  const domains = MARKETPLACE_HOSTS.map(host => 'site:' + host).join(' OR ');
+  const data = await serpApiRequest({ engine: 'google', q: query + ' (' + domains + ')', api_key: apiKey, gl: 'pl', hl: 'pl', num: maxPages }, signal);
+  const results = Array.isArray(data.organic_results) ? data.organic_results : [];
+  const selected = results.filter(item => item.link && marketplaceLabel(item.link)).slice(0, maxPages);
+  const settled = await Promise.allSettled(selected.map(async (item, index) => {
+    const store = marketplaceLabel(item.link);
+    const details = await fetchProductDetails(item.link);
+    const price = details.price !== '' && Number.isFinite(Number(String(details.price).replace(',', '.'))) ? Number(String(details.price).replace(',', '.')) : null;
+    return normalizeOffer({ title: details.title || item.title, source: store, extracted_price: price, currency: details.currency || '', availability: details.availability || '', link: details.url || item.link, thumbnail: details.image || '', details_and_offers: details.description || '' }, 20000 + index);
+  }));
+  return { offers: settled.filter(item => item.status === 'fulfilled').map(item => item.value), resultCount: selected.length, pageReadFailures: settled.filter(item => item.status === 'rejected').length };
+}
+
 async function fetchMoreSellers(product, apiKey, signal, maxPages) {
   if (!product.immersive_product_page_token) return [];
   const sellers = [];
@@ -156,6 +178,7 @@ app.get('/api/search', async (req, res) => {
       engine: 'google_shopping', q: intent.searchQuery, api_key: apiKey, gl: 'pl', hl: 'pl', location: 'Poland'
     }, controller.signal);
     const shoppingResults = Array.isArray(data.shopping_results) ? data.shopping_results : [];
+    const marketplaceResult = await fetchMarketplaceOffers(intent.searchQuery, apiKey, controller.signal, boundedInt(process.env.MAX_MARKETPLACE_PAGES, 8, 0, 12)).catch(error => { console.warn('[marketplaces]', error.message); return { offers: [], resultCount: 0, pageReadFailures: 0 }; });
     const baseOffers = shoppingResults.map(normalizeOffer).filter(offer => offer.title);
     const productsToExpand = shoppingResults
       .filter(item => item.immersive_product_page_token)
@@ -169,8 +192,8 @@ app.get('/api/search', async (req, res) => {
     ).filter(offer => offer.title && offer.price !== null);
 
     const seen = new Set();
-    const dedupedOffers = [...baseOffers, ...expandedOffers].filter(offer => {
-      const key = `${offer.store.toLocaleLowerCase('pl')}|${offer.link || offer.title.toLocaleLowerCase('pl')}`;
+    const dedupedOffers = [...baseOffers, ...expandedOffers, ...marketplaceResult.offers].filter(offer => {
+      const key = offer.link ? offer.link.replace(/[?#].*$/, '').replace(/\\/$/, '').toLowerCase() : `${offer.store.toLocaleLowerCase('pl')}|${offer.title.toLocaleLowerCase('pl')}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -190,6 +213,10 @@ app.get('/api/search', async (req, res) => {
       exactModelMatchCount: offers.filter(offer => offer.exactModelMatch).length,
       expandedProductCount: productsToExpand.length,
       expandedStoreOfferCount: expandedOffers.length,
+      marketplaceSearchResultCount: marketplaceResult.resultCount,
+      marketplacePageReadCount: marketplaceResult.offers.length,
+      marketplacePageReadFailures: marketplaceResult.pageReadFailures,
+      marketplaceSources: [...new Set(marketplaceResult.offers.map(offer => offer.store))],
       expansionFailures: expandedBatches.filter(batch => batch.status === 'rejected').length,
       searchedAt: new Date().toISOString(),
       cached: false
@@ -211,4 +238,4 @@ if (require.main === module) {
   app.listen(PORT, () => console.log(`SmartCart działa na porcie ${PORT}`));
 }
 
-module.exports = { boundedInt, checkRateLimit, getCached, setCached, app };
+module.exports = { boundedInt, checkRateLimit, getCached, setCached, marketplaceLabel, fetchMarketplaceOffers, app };
