@@ -79,7 +79,7 @@ async function serpApiRequest(params, signal) {
 const MARKETPLACE_HOSTS = ['allegro.pl','ceneo.pl','skapiec.pl','morele.net','x-kom.pl','mediaexpert.pl','euro.com.pl','decathlon.pl'];
 function marketplaceLabel(urlValue) {
   try {
-    const host = new URL(urlValue).hostname.toLowerCase().replace(/^www\\./, '');
+    const host = new URL(urlValue).hostname.toLowerCase().replace(/^www\./, '');
     if (!MARKETPLACE_HOSTS.some(domain => host === domain || host.endsWith('.' + domain))) return '';
     return ({'allegro.pl':'Allegro','ceneo.pl':'Ceneo','skapiec.pl':'Skąpiec','morele.net':'Morele.net','x-kom.pl':'x-kom','mediaexpert.pl':'Media Expert','euro.com.pl':'RTV EURO AGD','decathlon.pl':'Decathlon'})[MARKETPLACE_HOSTS.find(domain => host === domain || host.endsWith('.' + domain))] || host;
   } catch { return ''; }
