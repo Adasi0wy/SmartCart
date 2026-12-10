@@ -35,3 +35,10 @@ test('foreign currency is excluded from PLN total', () => {
   assert.equal(offer.costComplete, false);
   assert.equal(offer.total, null);
 });
+
+test('only an explicitly declared checkout total including shipping and fees is complete', () => {
+  const offer = normalizeOffer({ title: 'Produkt', source: 'Sklep', extracted_price: 100, currency: 'PLN', delivery: 'Dostawa: 10 zł', checkout_total: 112.5, total_includes_shipping: true, fees_included: true, details_and_offers: 'Opłata serwisowa: 2,50 zł' }, 2);
+  assert.equal(offer.costComplete, true);
+  assert.equal(offer.total, 112.5);
+  assert.equal(offer.baseCost, 102.5);
+});
