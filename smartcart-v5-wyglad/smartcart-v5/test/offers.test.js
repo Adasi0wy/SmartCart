@@ -9,10 +9,10 @@ test('delivery is known only when the source explicitly states a price or free d
   assert.equal(parseDelivery('').sourceKnown, false);
 });
 
-test('known additional fees are added to the total', () => {
+test('known additional fees are detected but do not prove a final checkout total', () => {
   const offer = normalizeOffer({ title: 'Produkt', source: 'Sklep', extracted_price: 100, currency: 'PLN', delivery: 'Dostawa: 10 zł', details_and_offers: 'Opłata serwisowa: 2,50 zł' }, 1);
-  assert.equal(offer.costComplete, true);
-  assert.equal(offer.total, 112.5);
+  assert.equal(offer.costComplete, false);
+  assert.equal(offer.total, null);
   assert.equal(offer.additionalFeesTotal, 2.5);
 });
 
