@@ -5,7 +5,7 @@ function validateProductUrl(value) {
   try { url = new URL(String(value || '')); } catch { throw new Error('Nieprawidłowy adres oferty.'); }
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Dozwolone są wyłącznie adresy HTTP/HTTPS.');
   if (url.username || url.password) throw new Error('Adresy z danymi logowania są niedozwolone.');
-  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || net.isIP(host)) {
     throw new Error('Ten adres nie jest publiczną stroną produktu.');
   }
@@ -13,13 +13,10 @@ function validateProductUrl(value) {
 }
 
 function cleanText(value, max = 1200) {
-  return String(value || '')
-    .replace(/<[^>]*>/g, ' ')
+  return String(value || '').replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
     .replace(/&quot;/gi, '"').replace(/&#39;/g, "'")
-    .replace(/\\u0026/gi, '&').replace(/\\u003c/gi, '<')
-    .replace(/\\u003e/gi, '>').replace(/\\u0022/gi, '"')
-    .replace(/\\s+/g, ' ').trim().slice(0, max);
+    .replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 function asObject(value) {
@@ -40,7 +37,7 @@ function extractShipping(offer) {
   const currency = cleanText(rate && rate.currency, 12).toUpperCase();
   return {
     amount: Number.isFinite(amount) && amount >= 0 ? amount : null,
-    currency: currency || '',
+    currency,
     destination: cleanText(destination && (destination.name || destination.addressCountry), 100),
     deliveryTime: cleanText(deliveryTime && (deliveryTime.name || deliveryTime.transitTime), 120),
     evidence: details ? 'schema.org OfferShippingDetails' : ''
@@ -49,15 +46,15 @@ function extractShipping(offer) {
 
 function extractProductDetails(html, pageUrl) {
   const meta = {};
-  for (const tag of html.match(/<meta\\b[^>]*>/gi) || []) {
-    const key = (tag.match(/(?:property|name)\\s*=\\s*["']([^"']+)["']/i) || [])[1];
-    const value = (tag.match(/content\\s*=\\s*["']([^"']*)["']/i) || [])[1];
+  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+    const key = (tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i) || [])[1];
+    const value = (tag.match(/content\s*=\s*["']([^"']*)["']/i) || [])[1];
     if (key && value) meta[key.toLowerCase()] = cleanText(value);
   }
 
   const result = {
     url: pageUrl,
-    title: cleanText((html.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1]) || meta['og:title'] || meta['twitter:title'] || '',
+    title: cleanText((html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1]) || meta['og:title'] || meta['twitter:title'] || '',
     description: meta.description || meta['og:description'] || '',
     brand: '', model: '', sku: '', image: meta['og:image'] || '',
     availability: '', price: '', currency: '',
@@ -68,7 +65,7 @@ function extractProductDetails(html, pageUrl) {
     costNotice: 'Cena i dostawa odczytane ze strony nie potwierdzają wszystkich opłat końcowych. Koszt całkowity pozostaje niezweryfikowany.'
   };
 
-  const scripts = html.match(/<script\\b[^>]*type\\s*=\\s*["']application\\/ld\\+json["'][^>]*>[\\s\\S]*?<\\/script>/gi) || [];
+  const scripts = html.match(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
   const products = [];
   function visit(node) {
     if (!node || typeof node !== 'object') return;
@@ -81,7 +78,7 @@ function extractProductDetails(html, pageUrl) {
   }
   for (const script of scripts) {
     try {
-      const json = script.replace(/^<script\\b[^>]*>/i, '').replace(/<\\/script>$/i, '');
+      const json = script.replace(/^<script\b[^>]*>/i, '').replace(/<\/script>$/i, '');
       visit(JSON.parse(json));
     } catch {}
   }
@@ -120,7 +117,6 @@ function extractProductDetails(html, pageUrl) {
   }
   if (!result.availability && meta['product:availability']) result.availability = meta['product:availability'];
 
-  // Meta price and shipping values are evidence from the page, not proof of checkout total.
   result.priceIsNumeric = result.price !== '' && Number.isFinite(Number(result.price.replace(',', '.')));
   result.priceIsPln = result.currency === 'PLN' || result.currency === 'ZŁ';
   result.shipping.knownPln = result.shipping.amount !== null && ['PLN', 'ZŁ'].includes(result.shipping.currency);
@@ -142,7 +138,7 @@ async function fetchProductDetails(value, fetchImpl = fetch) {
       continue;
     }
     if (!response.ok) throw new Error('Sklep nie udostępnił strony produktu (HTTP ' + response.status + ').');
-    if (!/text\\/html|application\\/xhtml\\+xml/i.test(response.headers.get('content-type') || '')) {
+    if (!/text\/html|application\/xhtml\+xml/i.test(response.headers.get('content-type') || '')) {
       throw new Error('Adres nie zwrócił strony HTML produktu.');
     }
     const html = await response.text();
