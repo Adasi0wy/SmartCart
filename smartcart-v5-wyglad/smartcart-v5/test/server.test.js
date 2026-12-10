@@ -325,3 +325,28 @@ test('blokuje lokalne i niebezpieczne adresy podczas pobierania szczegółów', 
   assert.throws(() => validateProductUrl('http://localhost/admin'));
   assert.throws(() => validateProductUrl('http://127.0.0.1/'));
 });
+
+
+test('odczytuje cenę, dostawę i czas dostawy z danych schema.org', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Produkt testowy","offers":{"@type":"Offer","price":"199.99","priceCurrency":"PLN","availability":"https://schema.org/InStock","shippingDetails":{"@type":"OfferShippingDetails","shippingRate":{"@type":"MonetaryAmount","value":"14.99","currency":"PLN"},"shippingDestination":{"@type":"DefinedRegion","name":"Polska"},"deliveryTime":{"@type":"ShippingDeliveryTime","transitTime":"2-3 dni"}}}}</script>';
+  const result = extractProductDetails(html, 'https://allegro.pl/oferta/test');
+  assert.equal(result.price, '199.99');
+  assert.equal(result.currency, 'PLN');
+  assert.equal(result.shipping.amount, 14.99);
+  assert.equal(result.shipping.currency, 'PLN');
+  assert.equal(result.shipping.destination, 'Polska');
+  assert.equal(result.shipping.deliveryTime, '2-3 dni');
+  assert.equal(result.costComplete, false);
+  assert.equal(result.checkoutTotal, null);
+});
+
+test('nie uznaje samej ceny i dostawy ze strony produktu za potwierdzony koszt końcowy', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<meta property="product:price:amount" content="89.90"><meta property="product:price:currency" content="PLN"><title>Produkt</title>';
+  const result = extractProductDetails(html, 'https://example.com/produkt');
+  assert.equal(result.price, '89.90');
+  assert.equal(result.priceEvidence, 'Open Graph product price metadata');
+  assert.equal(result.costComplete, false);
+  assert.equal(result.checkoutTotal, null);
+});
