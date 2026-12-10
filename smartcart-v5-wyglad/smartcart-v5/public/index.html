@@ -20,7 +20,7 @@
       <div class="brand-copy">
         <p class="eyebrow">SMART SHOPPING</p>
         <h1>SmartCart</h1>
-        <p class="sub">Jedno wyszukiwanie. Wiele sklepów. Cena razem z dostawą.</p>
+        <p class="sub">Jedno wyszukiwanie. Wiele sklepów. Koszt produktu, dostawy i wykrytych opłat.</p>
       </div>
       <div class="live-pill"><span></span> Oferty online</div>
     </header>
@@ -46,14 +46,14 @@
     <section class="filters offers-only" aria-label="Filtrowanie ofert">
       <label class="filter-field">Maksymalna cena całkowita (zł)<input id="maxPrice" type="number" min="0" step="0.01" placeholder="Bez limitu"></label>
       <label class="filter-field">Sklep<input id="storeFilter" type="search" placeholder="Nazwa sklepu"></label>
-      <label class="check-field"><input id="knownOnly" type="checkbox"> Tylko znany koszt dostawy</label>
+      <label class="check-field"><input id="knownOnly" type="checkbox"> Tylko zweryfikowany pełny koszt</label>
       <button id="clearFilters" class="secondary-button" type="button">Wyczyść filtry</button>
     </section>
 
     <section class="summary hidden offers-only" id="summary">
       <div><span class="summary-label">Najtańsza znana cena z dostawą</span><strong id="bestPrice">—</strong></div>
       <div><span class="summary-label">Sklep</span><strong id="bestStore">—</strong></div>
-      <div><span class="summary-label">Oferty z pełnym kosztem</span><strong id="knownCount">0</strong></div>
+      <div><span class="summary-label">Oferty z kompletnym kosztem źródłowym</span><strong id="knownCount">0</strong></div>
     </section>
 
     <nav class="main-tabs" aria-label="Sekcje SmartCart">
@@ -107,14 +107,14 @@
       <button id="clearHistory" class="text-button" type="button">Wyczyść historię</button>
     </section>
 
-    <footer><strong>Ważne:</strong> ceny i dostępność mogą się zmieniać. Ranking ceny całkowitej obejmuje wyłącznie oferty z rozpoznanym kosztem dostawy. Pozostałe oferty są pokazane osobno. Przed zakupem sprawdź cenę i dostawę w koszyku sklepu.</footer>
+    <footer><strong>Ważne:</strong> ceny i dostępność mogą się zmieniać. Ranking obejmuje wyłącznie oferty, dla których źródło potwierdziło cenę w PLN, dostawę i brak nierozstrzygniętych opłat wykrytych w danych. Sklepy mogą jednak ujawniać dodatkowe koszty dopiero w koszyku lub przy płatności — dlatego ostateczną kwotę zawsze potwierdź przed zakupem.</footer>
   </main>
-  <script src="/product-catalog.js?v=11.0.0"></script>
-  <script src="/basket-optimizer.js?v=11.0.0" defer></script>
-  <script src="/comparison.js?v=11.0.0" defer></script>
+  <script src="/product-catalog.js?v=12.0.0"></script>
+  <script src="/basket-optimizer.js?v=12.0.0" defer></script>
+  <script src="/comparison.js?v=12.0.0" defer></script>
   <!-- Load intelligence synchronously before app.js so the global API always exists. -->
-  <script src="/intelligence.js?v=11.0.0"></script>
-  <script src="/app.js?v=11.0.0" defer></script>
+  <script src="/intelligence.js?v=12.0.0"></script>
+  <script src="/app.js?v=12.0.0" defer></script>
   <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}</script>
 </body>
 </html>
