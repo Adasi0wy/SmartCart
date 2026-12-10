@@ -37,7 +37,7 @@
       const next=new Map();
       for (const [mask,state] of dp) for (const choice of productChoices) {
         const bit=1<<choice.idx, first=(mask&bit)===0, nextMask=mask|bit;
-        const cost=state.cost+Number(choice.offer.price)+Number(choice.offer.additionalFeesTotal||0)+(first?stores[choice.idx].fee:0);
+        const cost=state.cost+Number(choice.offer.baseCost)+(first?stores[choice.idx].fee:0);
         const prev=next.get(nextMask);
         if (!prev || cost<prev.cost) next.set(nextMask,{cost,selected:[...state.selected,choice.offer]});
       }
@@ -51,7 +51,7 @@
       selected: best.selected,
       stores: usedStores,
       shipping: Math.round(shipping*100)/100,
-      products: Math.round(best.selected.reduce((sum,o)=>sum+Number(o.price)+Number(o.additionalFeesTotal||0),0)*100)/100,
+      products: Math.round(best.selected.reduce((sum,o)=>sum+Number(o.baseCost),0)*100)/100,
       truncated
     };
   }
