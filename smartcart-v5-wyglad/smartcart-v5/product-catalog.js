@@ -15,6 +15,37 @@ const PRODUCT_CATEGORIES = [
   { id: 'food', label: 'Żywność' },
   { id: 'other', label: 'Pozostałe' }
 ];
+
+const DEFAULT_PRODUCTS = [
+  {
+    id: 'seed-fishing-ryobi-ecusima-6000',
+    name: 'Kołowrotek',
+    brand: 'Ryobi',
+    model: 'Ecusima 6000',
+    category: 'fishing',
+    query: 'Ryobi Ecusima 6000 Kołowrotek',
+    createdAt: '2026-12-10T00:00:00.000Z'
+  },
+  {
+    id: 'seed-fishing-mikado-nihonto-fine-018',
+    name: 'Plecionka',
+    brand: 'Mikado',
+    model: 'Nihonto Fine 0,18 mm',
+    category: 'fishing',
+    query: 'Mikado Nihonto Fine 0,18 mm Plecionka',
+    createdAt: '2026-12-10T00:00:00.000Z'
+  },
+  {
+    id: 'seed-fishing-jaxon-satori-premium-050',
+    name: 'Fluorocarbon',
+    brand: 'Jaxon',
+    model: 'Satori Premium 0,50 mm',
+    category: 'fishing',
+    query: 'Jaxon Satori Premium 0,50 mm Fluorocarbon',
+    createdAt: '2026-12-10T00:00:00.000Z'
+  }
+];
+
 function normalizeProductText(value) {
   return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pl').replace(/[^a-z0-9]+/g, ' ').trim();
 }
@@ -39,5 +70,5 @@ function searchCatalog(products, query) {
 function sameProduct(a, b) {
   return normalizeProductText([a?.brand, a?.model, a?.name].join(' ')) === normalizeProductText([b?.brand, b?.model, b?.name].join(' '));
 }
-if (typeof window !== 'undefined') window.SmartCartCatalog = { PRODUCT_CATEGORIES, createProduct, searchCatalog, sameProduct };
-if (typeof module !== 'undefined' && module.exports) module.exports = { PRODUCT_CATEGORIES, createProduct, searchCatalog, sameProduct };
+if (typeof window !== 'undefined') window.SmartCartCatalog = { PRODUCT_CATEGORIES, DEFAULT_PRODUCTS, createProduct, searchCatalog, sameProduct };
+if (typeof module !== 'undefined' && module.exports) module.exports = { PRODUCT_CATEGORIES, DEFAULT_PRODUCTS, createProduct, searchCatalog, sameProduct };
