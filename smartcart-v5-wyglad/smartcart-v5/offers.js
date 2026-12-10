@@ -7,7 +7,7 @@ function parseLabeledAmount(text, labels) {
 }
 function parseDelivery(value) {
   const text=String(value||'').trim(); if(!text)return {amount:null,label:'Koszt dostawy nieznany',sourceKnown:false};
-  if(/(darmowa dostawa|bezpłatna dostawa|dostawa gratis|free delivery|free shipping)/i.test(text))return {amount:0,label:'Darmowa dostawa (podana przez źródło)',sourceKnown:true};
+  if(/(^free$|darmowa dostawa|bezpłatna dostawa|dostawa gratis|free delivery|free shipping)/i.test(text))return {amount:0,label:'Darmowa dostawa (podana przez źródło)',sourceKnown:true};
   const amount=parseLabeledAmount(text,['dostaw\\w*','wysyłk\\w*','shipping','delivery']);
   if(amount!==null)return {amount,label:amount===0?'Darmowa dostawa':amount.toFixed(2)+' zł',sourceKnown:true};
   return {amount:null,label:text.slice(0,180),sourceKnown:false};
@@ -37,6 +37,6 @@ function normalizeOffer(item,index){
 function normalizeImmersiveStore(store,index,fallbackTitle='Produkt'){
   const shipping=store.shipping!=null&&String(store.shipping).trim()!==''?store.shipping:(store.shipping_extracted!==null&&store.shipping_extracted!==undefined&&Number.isFinite(Number(store.shipping_extracted))?'Dostawa: '+Number(store.shipping_extracted)+' PLN':'');
   const details=Array.isArray(store.details_and_offers)?store.details_and_offers.join(' · '):String(store.details_and_offers||'');
-  return normalizeOffer({title:store.title||fallbackTitle,source:store.name||'Sklep nieznany',extracted_price:store.extracted_price,price:store.price||'',currency:store.currency||'',delivery:shipping,details_and_offers:details,availability:details,additional_fees:store.additional_fees,fees:store.fees,link:store.link||'',thumbnail:store.logo||''},index);
+  return normalizeOffer({title:store.title||fallbackTitle,source:store.name||'Sklep nieznany',extracted_price:store.extracted_price,price:store.price||'',currency:store.currency||'',delivery:shipping,details_and_offers:details,availability:details,additional_fees:store.additional_fees,fees:store.fees,checkout_total:store.checkout_total??store.total_cost,total_includes_shipping:store.total_includes_shipping,fees_included:store.fees_included,link:store.link||'',thumbnail:store.logo||''},index);
 }
 module.exports={parseDelivery,parseAdditionalCosts,normalizeOffer,normalizeImmersiveStore,safeHttpUrl};
