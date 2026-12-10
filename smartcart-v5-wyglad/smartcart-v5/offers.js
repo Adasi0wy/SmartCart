@@ -21,16 +21,18 @@ function parseAdditionalCosts(value) {
 function safeHttpUrl(value){try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)?url.toString():'';}catch{return '';}}
 function normalizeOffer(item,index){
   const rawPrice=item.extracted_price;const price=rawPrice!==null&&rawPrice!==undefined&&rawPrice!==''&&Number.isFinite(Number(rawPrice))?Number(rawPrice):null;
-  const priceTextRaw=String(item.price||'');const currency=String(item.currency||'').toUpperCase();const foreignCurrencyInText=/(?:€|\\bEUR\\b|\\bUSD\\b|\\$|\\bGBP\\b|£)/i.test(priceTextRaw);
+  const priceTextRaw=String(item.price||'');const currency=String(item.currency||'').toUpperCase();const foreignCurrencyInText=/(?:€|\bEUR\b|\bUSD\b|\$|\bGBP\b|£)/i.test(priceTextRaw);
   const priceIsPln=['PLN','ZŁ'].includes(currency)||(!currency&&!foreignCurrencyInText);
   const deliveryInfo=parseDelivery([item.delivery,item.shipping].filter(Boolean).join(' · '));
   const extraInfo=parseAdditionalCosts([item.details_and_offers,item.additional_fees,item.fees,item.checkout_fees].filter(Boolean).join(' · '));
   const availabilityText=String(item.availability||item.stock_status||'').toLowerCase();const unavailable=/(out of stock|sold out|niedostępny|brak w magazynie|wyprzedan)/i.test(availabilityText);
   const availability=unavailable?'Niedostępny według źródła':(availabilityText?'Status: '+availabilityText.slice(0,100):'Dostępność niepotwierdzona');
   const validPrice=price!==null&&price>=0&&priceIsPln?price:null;
-  const costComplete=validPrice!==null&&deliveryInfo.sourceKnown&&deliveryInfo.amount!==null&&!extraInfo.unresolved;
-  const total=costComplete?Math.round((validPrice+deliveryInfo.amount+extraInfo.amount)*100)/100:null;
-  return {id:String(item.product_id||item.id||(Date.now()+'-'+index)),title:String(item.title||'Produkt bez nazwy').slice(0,300),store:String(item.source||'Sklep nieznany').slice(0,100),price:validPrice,priceText:validPrice!==null?validPrice.toFixed(2)+' zł':(priceTextRaw||'Brak ceny w PLN'),delivery:deliveryInfo.amount,deliveryText:deliveryInfo.label,additionalFees:extraInfo.fees,additionalFeesTotal:extraInfo.amount,unresolvedAdditionalFees:extraInfo.unresolved,costComplete,costStatus:costComplete?'source_complete':'incomplete',total,availability,unavailable,link:safeHttpUrl(item.link||item.product_link||''),thumbnail:safeHttpUrl(item.thumbnail||'')};
+  const declaredTotal=Number(item.checkout_total ?? item.total_cost);
+  const explicitFinalTotal=Number.isFinite(declaredTotal)&&declaredTotal>=0&&item.total_includes_shipping===true&&item.fees_included===true;
+  const costComplete=validPrice!==null&&deliveryInfo.sourceKnown&&deliveryInfo.amount!==null&&!extraInfo.unresolved&&explicitFinalTotal&&declaredTotal>=validPrice;
+  const total=costComplete?Math.round(declaredTotal*100)/100:null;
+  return {id:String(item.product_id||item.id||(Date.now()+'-'+index)),title:String(item.title||'Produkt bez nazwy').slice(0,300),store:String(item.source||'Sklep nieznany').slice(0,100),price:validPrice,priceText:validPrice!==null?validPrice.toFixed(2)+' zł':(priceTextRaw||'Brak ceny w PLN'),delivery:deliveryInfo.amount,deliveryText:deliveryInfo.label,additionalFees:extraInfo.fees,additionalFeesTotal:extraInfo.amount,unresolvedAdditionalFees:extraInfo.unresolved,baseCost:costComplete?Math.round((declaredTotal-deliveryInfo.amount)*100)/100:null,costComplete,costStatus:costComplete?'source_complete':'incomplete',total,availability,unavailable,link:safeHttpUrl(item.link||item.product_link||''),thumbnail:safeHttpUrl(item.thumbnail||'')};
 }
 function normalizeImmersiveStore(store,index,fallbackTitle='Produkt'){
   const shipping=store.shipping!=null&&String(store.shipping).trim()!==''?store.shipping:(store.shipping_extracted!==null&&store.shipping_extracted!==undefined&&Number.isFinite(Number(store.shipping_extracted))?'Dostawa: '+Number(store.shipping_extracted)+' PLN':'');
