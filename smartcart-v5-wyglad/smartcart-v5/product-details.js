@@ -19,7 +19,7 @@ function extractProductDetails(html, pageUrl) {
     const value = (tag.match(/content\s*=\s*["']([^"']*)["']/i) || [])[1];
     if (key && value) meta[key.toLowerCase()] = cleanText(value);
   }
-  const result = { url: pageUrl, title: cleanText((html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1]) || meta['og:title'] || meta['twitter:title'] || '', description: meta.description || meta['og:description'] || '', brand: '', model: '', sku: '', image: meta['og:image'] || '', availability: '', price: '', currency: '', attributes: [], source: new URL(pageUrl).hostname, fetched: true };
+  const result = { url: pageUrl, title: cleanText((html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1]) || meta['og:title'] || meta['twitter:title'] || '', description: meta.description || meta['og:description'] || '', brand: '', model: '', sku: '', image: meta['og:image'] || '', availability: '', price: '', currency: '', delivery: '', attributes: [], source: new URL(pageUrl).hostname, fetched: true };
   const scripts = html.match(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
   const products = [];
   function visit(node) {
@@ -44,19 +44,27 @@ function extractProductDetails(html, pageUrl) {
       result.price = cleanText(offers.price || offers.lowPrice, 80);
       result.currency = cleanText(offers.priceCurrency, 12);
       result.availability = cleanText(offers.availability, 120).split('/').pop();
+      const shipping = offers.shippingDetails || offers.shippingDetails?.[0] || {};
+      const shippingRate = shipping.shippingRate || {};
+      const shippingValue = shippingRate.value ?? shippingRate.maxValue;
+      const shippingCurrency = cleanText(shippingRate.currency || offers.priceCurrency, 12).toUpperCase();
+      if (shippingValue !== undefined && Number.isFinite(Number(shippingValue)) && ['PLN','ZŁ'].includes(shippingCurrency)) result.delivery = Number(shippingValue) === 0 ? 'Darmowa dostawa' : 'Dostawa: ' + Number(shippingValue) + ' zł';
+      else if (shipping.doesNotShip === true) result.delivery = 'Produkt nie jest wysyłany';
     }
     result.attributes = (Array.isArray(product.additionalProperty) ? product.additionalProperty : []).slice(0, 30).map(item => ({ name: cleanText(item.name, 100), value: cleanText(item.value, 200) })).filter(item => item.name && item.value);
   }
   return result;
 }
-async function fetchProductDetails(value, fetchImpl = fetch) {
+async function fetchProductDetails(value, fetchImpl = fetch, allowedHosts = null) {
   let url = validateProductUrl(value);
+  const hostAllowed = candidate => !allowedHosts || allowedHosts.some(domain => candidate.hostname === domain || candidate.hostname.endsWith('.' + domain));
+  if (!hostAllowed(url)) throw new Error('Domena nie znajduje się na liście obsługiwanych sklepów.');
   for (let redirects = 0; redirects <= 3; redirects += 1) {
     const response = await fetchImpl(url, { redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'SmartCartProductDetails/1.0', Accept: 'text/html,application/xhtml+xml' } });
     if ([301,302,303,307,308].includes(response.status)) {
       const location = response.headers.get('location');
       if (!location || redirects === 3) throw new Error('Strona przekierowuje zbyt wiele razy.');
-      url = validateProductUrl(new URL(location, url).toString()); continue;
+      url = validateProductUrl(new URL(location, url).toString()); if (!hostAllowed(url)) throw new Error('Przekierowanie poza obsługiwany sklep zostało zablokowane.'); continue;
     }
     if (!response.ok) throw new Error('Sklep nie udostępnił strony produktu (HTTP ' + response.status + ').');
     if (!/text\/html|application\/xhtml\+xml/i.test(response.headers.get('content-type') || '')) throw new Error('Adres nie zwrócił strony HTML produktu.');
