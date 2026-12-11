@@ -350,3 +350,27 @@ test('nie uznaje samej ceny i dostawy ze strony produktu za potwierdzony koszt k
   assert.equal(result.costComplete, false);
   assert.equal(result.checkoutTotal, null);
 });
+
+
+test('odczytuje produkt z publicznego payloadu Next.js bez JSON-LD', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<title>Strona sklepu</title><script id="__NEXT_DATA__" type="application/json">' +
+    JSON.stringify({ props: { pageProps: { product: { '@type': 'Product', name: 'Telefon testowy', brand: { name: 'Marka' }, sku: 'SKU-123', offers: { '@type': 'Offer', price: '1299.00', priceCurrency: 'PLN', availability: 'https://schema.org/InStock' } } } } }) +
+    '</script>';
+  const result = extractProductDetails(html, 'https://allegro.pl/oferta/test');
+  assert.equal(result.title, 'Telefon testowy');
+  assert.equal(result.brand, 'Marka');
+  assert.equal(result.sku, 'SKU-123');
+  assert.equal(result.price, '1299.00');
+  assert.equal(result.priceEvidence, 'schema.org Product/Offer');
+  assert.equal(result.costComplete, false);
+});
+
+test('nie uruchamia skryptów strony i ignoruje niepoprawne payloady hydration', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<title>Bez danych</title><script>window.__INITIAL_STATE__ = {not valid json};</script>';
+  const result = extractProductDetails(html, 'https://example.com/product');
+  assert.equal(result.title, 'Bez danych');
+  assert.equal(result.price, '');
+  assert.equal(result.costComplete, false);
+});
