@@ -65,22 +65,29 @@ function extractProductDetails(html, pageUrl) {
     costNotice: 'Cena i dostawa odczytane ze strony nie potwierdzają wszystkich opłat końcowych. Koszt całkowity pozostaje niezweryfikowany.'
   };
 
-  const scripts = html.match(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || [];
+  // Parse JSON-LD and common public server-rendered hydration payloads.
+  // This does not execute page JavaScript or bypass login/CAPTCHA/anti-bot controls.
+  const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || [];
   const products = [];
-  function visit(node) {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) { node.forEach(visit); return; }
-    const type = node['@type'];
-    if (type === 'Product' || (Array.isArray(type) && type.includes('Product'))) products.push(node);
-    if (node['@graph']) visit(node['@graph']);
-    if (node.itemListElement) visit(node.itemListElement);
-    if (node.mainEntity) visit(node.mainEntity);
+  const seen = new Set();
+  function visit(node, depth = 0) {
+    if (!node || typeof node !== 'object' || depth > 24 || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) { node.slice(0, 5000).forEach(item => visit(item, depth + 1)); return; }
+    const types = Array.isArray(node['@type']) ? node['@type'] : [node['@type']];
+    if (types.some(value => String(value || '').toLowerCase().split(/[\/#]/).pop() === 'product')) products.push(node);
+    for (const [key, value] of Object.entries(node)) {
+      if (key !== '__proto__' && key !== 'constructor' && value && typeof value === 'object') visit(value, depth + 1);
+    }
   }
   for (const script of scripts) {
-    try {
-      const json = script.replace(/^<script\b[^>]*>/i, '').replace(/<\/script>$/i, '');
-      visit(JSON.parse(json));
-    } catch {}
+    const body = script.replace(/^<script\b[^>]*>/i, '').replace(/<\/script>$/i, '').trim();
+    if (!body || body.length > 1500000) continue;
+    try { visit(JSON.parse(body)); } catch {}
+    const assignment = body.match(/(?:window\.)?(?:__NEXT_DATA__|__NUXT__|__INITIAL_STATE__|__APOLLO_STATE__|__PRELOADED_STATE__)\s*=\s*({[\s\S]*})\s*;?$/);
+    if (assignment) {
+      try { visit(JSON.parse(assignment[1])); } catch {}
+    }
   }
 
   const product = products[0];
