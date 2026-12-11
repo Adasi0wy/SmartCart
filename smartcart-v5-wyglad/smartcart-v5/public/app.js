@@ -465,8 +465,9 @@ function render() {
         const panel=document.createElement('div'); panel.className='intelligence-specs';
         const heading=document.createElement('strong'); heading.textContent='Dane odczytane ze strony:';
         panel.append(heading);
-        const fields=[['Nazwa',data.title],['Marka',data.brand],['Model',data.model],['SKU / GTIN',data.sku],['Opis',data.description],['Cena na stronie',data.price?(data.price+' '+(data.currency||'')):''],['Dostępność',data.availability]];
+        const fields=[['Źródło',data.source],['Nazwa',data.title],['Marka',data.brand],['Model',data.model],['SKU / GTIN',data.sku],['Opis',data.description],['Cena na stronie',data.price?(data.price+' '+(data.currency||'')):''],['Źródło ceny',data.priceEvidence],['Dostawa',data.shipping?.amount!==null&&data.shipping?.amount!==undefined?(data.shipping.amount+' '+(data.shipping.currency||'')):'Nie podano w danych strony'],['Dostawa do',data.shipping?.destination],['Przewidywany czas',data.shipping?.deliveryTime],['Dostępność',data.availability]];
         fields.filter(item=>item[1]).forEach(([label,value])=>{const line=document.createElement('p');line.textContent=label+': '+value;panel.append(line);});
+        const warning=document.createElement('p');warning.textContent=data.costNotice||'Koszt końcowy wymaga potwierdzenia w koszyku sklepu.';panel.append(warning);
         (data.attributes||[]).forEach(item=>{const line=document.createElement('p');line.textContent=item.name+': '+item.value;panel.append(line);});
         const old=details.querySelector('.product-page-details'); if(old) old.remove();
         panel.classList.add('product-page-details'); details.append(panel);

@@ -325,3 +325,52 @@ test('blokuje lokalne i niebezpieczne adresy podczas pobierania szczegółów', 
   assert.throws(() => validateProductUrl('http://localhost/admin'));
   assert.throws(() => validateProductUrl('http://127.0.0.1/'));
 });
+
+
+test('odczytuje cenę, dostawę i czas dostawy z danych schema.org', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Produkt testowy","offers":{"@type":"Offer","price":"199.99","priceCurrency":"PLN","availability":"https://schema.org/InStock","shippingDetails":{"@type":"OfferShippingDetails","shippingRate":{"@type":"MonetaryAmount","value":"14.99","currency":"PLN"},"shippingDestination":{"@type":"DefinedRegion","name":"Polska"},"deliveryTime":{"@type":"ShippingDeliveryTime","transitTime":"2-3 dni"}}}}</script>';
+  const result = extractProductDetails(html, 'https://allegro.pl/oferta/test');
+  assert.equal(result.price, '199.99');
+  assert.equal(result.currency, 'PLN');
+  assert.equal(result.shipping.amount, 14.99);
+  assert.equal(result.shipping.currency, 'PLN');
+  assert.equal(result.shipping.destination, 'Polska');
+  assert.equal(result.shipping.deliveryTime, '2-3 dni');
+  assert.equal(result.costComplete, false);
+  assert.equal(result.checkoutTotal, null);
+});
+
+test('nie uznaje samej ceny i dostawy ze strony produktu za potwierdzony koszt końcowy', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<meta property="product:price:amount" content="89.90"><meta property="product:price:currency" content="PLN"><title>Produkt</title>';
+  const result = extractProductDetails(html, 'https://example.com/produkt');
+  assert.equal(result.price, '89.90');
+  assert.equal(result.priceEvidence, 'Open Graph product price metadata');
+  assert.equal(result.costComplete, false);
+  assert.equal(result.checkoutTotal, null);
+});
+
+
+test('odczytuje produkt z publicznego payloadu Next.js bez JSON-LD', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<title>Strona sklepu</title><script id="__NEXT_DATA__" type="application/json">' +
+    JSON.stringify({ props: { pageProps: { product: { '@type': 'Product', name: 'Telefon testowy', brand: { name: 'Marka' }, sku: 'SKU-123', offers: { '@type': 'Offer', price: '1299.00', priceCurrency: 'PLN', availability: 'https://schema.org/InStock' } } } } }) +
+    '</script>';
+  const result = extractProductDetails(html, 'https://allegro.pl/oferta/test');
+  assert.equal(result.title, 'Telefon testowy');
+  assert.equal(result.brand, 'Marka');
+  assert.equal(result.sku, 'SKU-123');
+  assert.equal(result.price, '1299.00');
+  assert.equal(result.priceEvidence, 'schema.org Product/Offer');
+  assert.equal(result.costComplete, false);
+});
+
+test('nie uruchamia skryptów strony i ignoruje niepoprawne payloady hydration', () => {
+  const { extractProductDetails } = require('../product-details');
+  const html = '<title>Bez danych</title><script>window.__INITIAL_STATE__ = {not valid json};</script>';
+  const result = extractProductDetails(html, 'https://example.com/product');
+  assert.equal(result.title, 'Bez danych');
+  assert.equal(result.price, '');
+  assert.equal(result.costComplete, false);
+});
