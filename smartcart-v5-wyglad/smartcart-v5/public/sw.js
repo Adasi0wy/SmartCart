@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smartcart-shell-v10';
+const CACHE_NAME = 'smartcart-shell-v11';
 const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/product-catalog.js', '/basket-optimizer.js', '/comparison.js', '/intelligence.js', '/manifest.webmanifest'];
 
 self.addEventListener('install', event => {
