@@ -612,10 +612,13 @@ async function search(rawQuery) {
       note.textContent='Możliwa korekta: '+intent.corrections.map(x=>`${x.from} → ${x.to}`).join(', ');
       smartInfo.append(note);
     }
-    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów. Dopasowanie modelu: ${data.exactModelMatchCount || 0}. Ranking ceny całkowitej obejmuje wyłącznie oferty z kompletnymi danymi kosztowymi.${data.cached ? ' Wyniki z pamięci podręcznej.' : ''}`;
+    const providerNames = Array.isArray(data.providers) ? data.providers.filter(provider => provider.status === 'ok').map(provider => provider.name) : [];
+    const providerErrors = Array.isArray(data.providers) ? data.providers.filter(provider => provider.status === 'error') : [];
+    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów. Źródła: ${providerNames.join(', ') || 'brak informacji'}. Dopasowanie modelu: ${data.exactModelMatchCount || 0}. Ranking ceny całkowitej obejmuje wyłącznie oferty z kompletnymi danymi kosztowymi.${data.cached ? ' Wyniki z pamięci podręcznej.' : ''}`;
     const coverage = $('#storeCoverage');
     coverage.textContent = data.stores && data.stores.length ? `Sklepy znalezione w tej sesji: ${data.stores.join(' · ')}` : '';
     coverage.classList.toggle('hidden', !(data.stores && data.stores.length));
+    if (providerErrors.length) showNotice(`Nie udało się pobrać danych ze wszystkich źródeł: ${providerErrors.map(provider => provider.name).join(', ')}. Pokazuję wyniki z działających źródeł.`);
     if (data.expansionFailures > 0) showNotice(`Część dodatkowych zapytań o sprzedawców nie powiodła się (${data.expansionFailures}). Pokazuję pozostałe znalezione oferty.`);
     if (currentOffers.some(offer => offer.costComplete !== true || offer.total === null)) {
       showNotice('Część ofert ma niepełny lub niezweryfikowany koszt (np. brak potwierdzonej dostawy albo nierozpoznana opłata). Nie są uwzględniane w rankingu ceny całkowitej.');
