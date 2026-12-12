@@ -1,0 +1,31 @@
+name: SmartCart tests
+
+on:
+  pull_request:
+    paths:
+      - "smartcart-v5-wyglad/smartcart-v5/**"
+      - ".github/workflows/smartcart-tests.yml"
+  push:
+    branches:
+      - main
+      - "feature/**"
+    paths:
+      - "smartcart-v5-wyglad/smartcart-v5/**"
+      - ".github/workflows/smartcart-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: smartcart-v5-wyglad/smartcart-v5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: smartcart-v5-wyglad/smartcart-v5/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
