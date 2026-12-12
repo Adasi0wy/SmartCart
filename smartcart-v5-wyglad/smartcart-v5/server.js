@@ -175,7 +175,7 @@ app.get('/api/search', async (req, res) => {
         expandedProductCount: productsToExpand.length, expandedStoreOfferCount: expandedOffers.length,
         expansionFailures: expandedBatches.filter(batch => batch.status === 'rejected').length
       };
-    })());
+    })().catch(error => { error.providerName = 'Google Shopping'; throw error; }));
     if (allegroEnabled) providerJobs.push(searchAllegroOffers(intent.searchQuery, {
       signal: controller.signal,
       limit: boundedInt(process.env.ALLEGRO_SEARCH_LIMIT, 20, 1, 60)
