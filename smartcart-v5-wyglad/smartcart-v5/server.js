@@ -179,7 +179,7 @@ app.get('/api/search', async (req, res) => {
     if (allegroEnabled) providerJobs.push(searchAllegroOffers(intent.searchQuery, {
       signal: controller.signal,
       limit: boundedInt(process.env.ALLEGRO_SEARCH_LIMIT, 20, 1, 60)
-    }).then(offers => ({ name: 'Allegro', offers, expandedProductCount: 0, expandedStoreOfferCount: 0, expansionFailures: 0 })));
+    }).then(offers => ({ name: 'Allegro', offers, expandedProductCount: 0, expandedStoreOfferCount: 0, expansionFailures: 0 })).catch(error => { error.providerName = 'Allegro'; throw error; }));
 
     const batches = await Promise.allSettled(providerJobs);
     const successful = batches.filter(batch => batch.status === 'fulfilled').map(batch => batch.value);
@@ -211,7 +211,7 @@ app.get('/api/search', async (req, res) => {
       expandedProductCount: successful.reduce((sum, batch) => sum + batch.expandedProductCount, 0),
       expandedStoreOfferCount: successful.reduce((sum, batch) => sum + batch.expandedStoreOfferCount, 0),
       expansionFailures: successful.reduce((sum, batch) => sum + batch.expansionFailures, 0),
-      providers: successful.map(batch => ({ name: batch.name, offerCount: batch.offers.length, status: 'ok' })).concat(failed.map(batch => ({ name: 'Dostawca zewnętrzny', offerCount: 0, status: 'error', message: String(batch.reason && batch.reason.message || 'Błąd źródła').slice(0, 180) }))),
+      providers: successful.map(batch => ({ name: batch.name, offerCount: batch.offers.length, status: 'ok' })).concat(failed.map(batch => ({ name: batch.reason && batch.reason.providerName || 'Dostawca zewnętrzny', offerCount: 0, status: 'error', message: String(batch.reason && batch.reason.message || 'Błąd źródła').slice(0, 180) }))),
       searchedAt: new Date().toISOString(),
       cached: false
     };
