@@ -301,8 +301,8 @@ test('ładuje moduł inteligencji synchronicznie przed aplikacją i wersjonuje z
   const fs = require('node:fs');
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
-  const intelligence = html.indexOf('<script src="/intelligence.js?v=12.0.0"></script>');
-  const app = html.indexOf('<script src="/app.js?v=11.0.0" defer></script>');
+  const intelligence = html.search(/<script src="\/intelligence\.js\?v=[^"]+"><\/script>/);
+  const app = html.search(/<script src="\/app\.js\?v=[^"]+" defer><\/script>/);
   assert.notEqual(intelligence, -1, 'moduł inteligencji musi być ładowany bez defer');
   assert.notEqual(app, -1, 'aplikacja musi używać wersjonowanego adresu');
   assert.ok(intelligence < app, 'moduł inteligencji musi być przed app.js');
