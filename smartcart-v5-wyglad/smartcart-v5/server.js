@@ -16,6 +16,7 @@ const { normalizeOffer, normalizeImmersiveStore } = require('./offers');
 const { annotateOffers } = require('./product-matcher');
 const { interpretQuery, rankOffers } = require('./smart-search');
 const { fetchProductDetails } = require('./product-details');
+const { allegroConfigured, searchAllegroOffers } = require('./marketplace-providers');
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -116,7 +117,8 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     service: 'smartcart',
     version: '7.0.0',
-    searchProviderConfigured: Boolean(process.env.SERPAPI_KEY),
+    searchProviderConfigured: Boolean(process.env.SERPAPI_KEY || allegroConfigured()),
+    searchProviders: { googleShopping: Boolean(process.env.SERPAPI_KEY), allegro: allegroConfigured() },
     cacheEntries: searchCache.size,
     timestamp: new Date().toISOString()
   });
@@ -143,8 +145,9 @@ app.get('/api/search', async (req, res) => {
 
   const intent = interpretQuery(q);
   const apiKey = process.env.SERPAPI_KEY;
-  if (!apiKey) {
-    return res.status(503).json({ error: 'Wyszukiwanie jest chwilowo niedostępne — administrator musi skonfigurować dostawcę ofert.' });
+  const allegroEnabled = allegroConfigured();
+  if (!apiKey && !allegroEnabled) {
+    return res.status(503).json({ error: 'Wyszukiwanie jest niedostępne — skonfiguruj SerpApi lub oficjalne API Allegro.' });
   }
 
   const maxExpandedProducts = boundedInt(process.env.MAX_EXPANDED_PRODUCTS, 5, 0, 12);
@@ -152,30 +155,47 @@ app.get('/api/search', async (req, res) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   try {
-    const data = await serpApiRequest({
-      engine: 'google_shopping', q: intent.searchQuery, api_key: apiKey, gl: 'pl', hl: 'pl', location: 'Poland'
-    }, controller.signal);
-    const shoppingResults = Array.isArray(data.shopping_results) ? data.shopping_results : [];
-    const baseOffers = shoppingResults.map(normalizeOffer).filter(offer => offer.title);
-    const productsToExpand = shoppingResults
-      .filter(item => item.immersive_product_page_token)
-      .slice(0, maxExpandedProducts);
-    const expandedBatches = await Promise.allSettled(productsToExpand.map(product =>
-      fetchMoreSellers(product, apiKey, controller.signal, maxStorePages)
-    ));
-    const expandedStores = expandedBatches.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-    const expandedOffers = expandedStores.map((store, index) =>
-      normalizeImmersiveStore(store, 10000 + index, store.__parentTitle)
-    ).filter(offer => offer.title && offer.price !== null);
+    const providerJobs = [];
+    if (apiKey) providerJobs.push((async () => {
+      const data = await serpApiRequest({
+        engine: 'google_shopping', q: intent.searchQuery, api_key: apiKey, gl: 'pl', hl: 'pl', location: 'Poland'
+      }, controller.signal);
+      const shoppingResults = Array.isArray(data.shopping_results) ? data.shopping_results : [];
+      const baseOffers = shoppingResults.map(normalizeOffer).filter(offer => offer.title);
+      const productsToExpand = shoppingResults.filter(item => item.immersive_product_page_token).slice(0, maxExpandedProducts);
+      const expandedBatches = await Promise.allSettled(productsToExpand.map(product =>
+        fetchMoreSellers(product, apiKey, controller.signal, maxStorePages)
+      ));
+      const expandedStores = expandedBatches.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+      const expandedOffers = expandedStores.map((store, index) =>
+        normalizeImmersiveStore(store, 10000 + index, store.__parentTitle)
+      ).filter(offer => offer.title && offer.price !== null);
+      return {
+        name: 'Google Shopping', offers: [...baseOffers, ...expandedOffers],
+        expandedProductCount: productsToExpand.length, expandedStoreOfferCount: expandedOffers.length,
+        expansionFailures: expandedBatches.filter(batch => batch.status === 'rejected').length
+      };
+    })());
+    if (allegroEnabled) providerJobs.push(searchAllegroOffers(intent.searchQuery, {
+      signal: controller.signal,
+      limit: boundedInt(process.env.ALLEGRO_SEARCH_LIMIT, 20, 1, 60)
+    }).then(offers => ({ name: 'Allegro', offers, expandedProductCount: 0, expandedStoreOfferCount: 0, expansionFailures: 0 })));
 
+    const batches = await Promise.allSettled(providerJobs);
+    const successful = batches.filter(batch => batch.status === 'fulfilled').map(batch => batch.value);
+    const failed = batches.filter(batch => batch.status === 'rejected');
+    if (!successful.length) {
+      const firstError = failed[0] && failed[0].reason;
+      throw firstError || new Error('Żadne źródło ofert nie zwróciło wyników.');
+    }
+    const combinedOffers = successful.flatMap(batch => batch.offers);
     const seen = new Set();
-    const dedupedOffers = [...baseOffers, ...expandedOffers].filter(offer => {
-      const key = `${offer.store.toLocaleLowerCase('pl')}|${offer.link || offer.title.toLocaleLowerCase('pl')}`;
+    const dedupedOffers = combinedOffers.filter(offer => {
+      const key = String(offer.store || '').toLocaleLowerCase('pl') + '|' + (offer.link || String(offer.title || '').toLocaleLowerCase('pl'));
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-
     const annotated = annotateOffers(q, dedupedOffers);
     const offers = rankOffers(annotated, intent);
     const storeNames = [...new Set(offers.map(offer => offer.store).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'));
@@ -188,9 +208,10 @@ app.get('/api/search', async (req, res) => {
       stores: storeNames,
       knownTotalCount: offers.filter(offer => offer.total !== null).length,
       exactModelMatchCount: offers.filter(offer => offer.exactModelMatch).length,
-      expandedProductCount: productsToExpand.length,
-      expandedStoreOfferCount: expandedOffers.length,
-      expansionFailures: expandedBatches.filter(batch => batch.status === 'rejected').length,
+      expandedProductCount: successful.reduce((sum, batch) => sum + batch.expandedProductCount, 0),
+      expandedStoreOfferCount: successful.reduce((sum, batch) => sum + batch.expandedStoreOfferCount, 0),
+      expansionFailures: successful.reduce((sum, batch) => sum + batch.expansionFailures, 0),
+      providers: successful.map(batch => ({ name: batch.name, offerCount: batch.offers.length, status: 'ok' })).concat(failed.map(batch => ({ name: 'Dostawca zewnętrzny', offerCount: 0, status: 'error', message: String(batch.reason && batch.reason.message || 'Błąd źródła').slice(0, 180) }))),
       searchedAt: new Date().toISOString(),
       cached: false
     };
