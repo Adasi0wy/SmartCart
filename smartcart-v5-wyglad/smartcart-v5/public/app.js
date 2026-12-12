@@ -435,22 +435,19 @@ function render() {
     }
     const numbers = document.createElement('div'); numbers.className = 'numbers';
     const total = document.createElement('strong'); total.className = `total${offer.total === null ? ' unknown' : ''}`;
-    total.textContent = offer.total === null ? 'Uzupełnij dostawę' : money(offer.total);
+    total.textContent = offer.costComplete && offer.total !== null ? money(offer.total) : 'KOSZT NIEZWERYFIKOWANY';
     const breakdown = document.createElement('p'); breakdown.className = 'breakdown';
     breakdown.textContent = `Produkt: ${offer.price === null ? offer.priceText : money(offer.price)} · Dostawa: ${offer.delivery === null ? offer.deliveryText : (offer.delivery === 0 ? 'Darmowa' : money(offer.delivery))}`;
     numbers.append(total, breakdown);
-    if(offer.price!==null){
-      const deliveryLabel=document.createElement('label');deliveryLabel.className='manual-delivery-label';deliveryLabel.textContent=offer.delivery===null?'Podaj dostawę (zł)':'Koszt dostawy (zł)';
-      const deliveryInput=document.createElement('input');deliveryInput.type='number';deliveryInput.min='0';deliveryInput.max='10000';deliveryInput.step='0.01';deliveryInput.inputMode='decimal';deliveryInput.placeholder='Wpisz koszt';deliveryInput.className='manual-delivery-input';deliveryInput.setAttribute('aria-label',`Koszt dostawy dla ${offer.store}`);
-      if(Number.isFinite(offer.manualDelivery))deliveryInput.value=String(offer.manualDelivery);else if(offer.delivery!==null)deliveryInput.value=String(offer.delivery);
-      deliveryInput.addEventListener('change',()=>{
-        const raw=deliveryInput.value.trim();
-        if(raw===''){delete offer.manualDelivery;offer.delivery=null;offer.deliveryText='Koszt dostawy nieznany';offer.total=null;}
-        else {const amount=Number(raw.replace(',','.'));if(!Number.isFinite(amount)||amount<0||amount>10000){showNotice('Wpisz koszt dostawy od 0 do 10 000 zł.');deliveryInput.value='';return;}
-          offer.manualDelivery=amount;offer.delivery=amount;offer.deliveryText=amount===0?'Darmowa dostawa':money(amount);offer.total=calculateOfferTotal(offer,amount);}
-        render();updateSummary();updateSavings();
-      });
-      deliveryLabel.append(deliveryInput);numbers.append(deliveryLabel);
+    if (offer.additionalFees?.length) {
+      const fees = document.createElement('p'); fees.className = 'breakdown';
+      fees.textContent = 'Dodatkowe opłaty wykryte w danych: ' + offer.additionalFees.map(fee => fee.label + ': ' + money(fee.amount)).join(' · ');
+      numbers.append(fees);
+    }
+    if (!offer.costComplete) {
+      const warning = document.createElement('p'); warning.className = 'basket-warning';
+      warning.textContent = offer.unresolvedAdditionalFees ? 'Niepełny koszt: wykryto opłatę, której kwoty źródło nie podało.' : 'Niepełny koszt: źródło nie potwierdziło ceny w PLN i/lub kosztu dostawy. Oferta nie bierze udziału w rankingu cen całkowitych.';
+      numbers.append(warning);
     }
     if (offer.link) {
       const link = document.createElement('a'); link.className = 'open-link'; link.href = offer.link;
@@ -535,7 +532,7 @@ async function optimizeBasket() {
       const item = basket[i]; progress.textContent = `Sprawdzam rynek: ${i + 1}/${basket.length} — ${item.product.name}`;
       const response = await fetch(`/api/search?q=${encodeURIComponent(item.product.query)}`);
       const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || `Nie udało się wyszukać: ${item.product.name}`);
-      item.offers = intelligence.analyzeOffers(item.product.query, Array.isArray(data.offers) ? data.offers : []).filter(offer => offer.price !== null && offer.delivery !== null && !offer.unavailable);
+      item.offers = intelligence.analyzeOffers(item.product.query, Array.isArray(data.offers) ? data.offers : []).filter(offer => offer.costComplete === true && offer.total !== null && !offer.unavailable);
     }
     saveBasket();
     const best = window.BasketOptimizer(basket.map(item => ({ query: item.product.name, offers: item.offers })), MAX_BASKET_STORES); output.replaceChildren();
@@ -614,13 +611,13 @@ async function search(rawQuery) {
       note.textContent='Możliwa korekta: '+intent.corrections.map(x=>`${x.from} → ${x.to}`).join(', ');
       smartInfo.append(note);
     }
-    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów. Dopasowanie modelu: ${data.exactModelMatchCount || 0}. Ranking uwzględnia trafność, budżet i cenę z dostawą.${data.cached ? ' Wyniki z pamięci podręcznej.' : ''}`;
+    statusEl.textContent = `Znaleziono ${data.count} ofert z ${data.storeCount || 0} sklepów. Dopasowanie modelu: ${data.exactModelMatchCount || 0}. Ranking ceny całkowitej obejmuje wyłącznie oferty z kompletnymi danymi kosztowymi.${data.cached ? ' Wyniki z pamięci podręcznej.' : ''}`;
     const coverage = $('#storeCoverage');
     coverage.textContent = data.stores && data.stores.length ? `Sklepy znalezione w tej sesji: ${data.stores.join(' · ')}` : '';
     coverage.classList.toggle('hidden', !(data.stores && data.stores.length));
     if (data.expansionFailures > 0) showNotice(`Część dodatkowych zapytań o sprzedawców nie powiodła się (${data.expansionFailures}). Pokazuję pozostałe znalezione oferty.`);
-    if (currentOffers.some(offer => offer.total === null)) {
-      showNotice('Część sklepów nie podała jednoznacznego kosztu dostawy lub ceny w PLN. Takie oferty nie są uwzględniane w rankingu najniższej ceny całkowitej.');
+    if (currentOffers.some(offer => offer.costComplete !== true || offer.total === null)) {
+      showNotice('Część ofert ma niepełny lub niezweryfikowany koszt (np. brak potwierdzonej dostawy albo nierozpoznana opłata). Nie są uwzględniane w rankingu ceny całkowitej.');
     }
     if (!currentOffers.length) showNotice('Nie znaleziono ofert. Spróbuj wpisać dokładniejszą nazwę lub numer modelu.');
     saveHistory(q); updateSummary(); updateSavings(); render();
