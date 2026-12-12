@@ -16,6 +16,18 @@ const PRODUCT_CATALOG_KEY = 'smartcart-product-catalog-v1';
 const BASKET_KEY = 'smartcart-product-basket-v1';
 let productCatalog = safeRead(PRODUCT_CATALOG_KEY, []);
 if (!Array.isArray(productCatalog)) productCatalog = [];
+const starterProducts = window.SmartCartCatalog.DEFAULT_PRODUCTS || [];
+let catalogSeedChanged = false;
+starterProducts.forEach(product => {
+  if (!productCatalog.some(saved => window.SmartCartCatalog.sameProduct(saved, product))) {
+    productCatalog.unshift(product);
+    catalogSeedChanged = true;
+  }
+});
+if (catalogSeedChanged) {
+  productCatalog = productCatalog.slice(0, 500);
+  safeWrite(PRODUCT_CATALOG_KEY, productCatalog);
+}
 let basket = safeRead(BASKET_KEY, []);
 if (!Array.isArray(basket)) basket = [];
 basket = basket.map(item => {
