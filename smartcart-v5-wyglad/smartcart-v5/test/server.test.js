@@ -374,3 +374,60 @@ test('nie uruchamia skryptów strony i ignoruje niepoprawne payloady hydration',
   assert.equal(result.price, '');
   assert.equal(result.costComplete, false);
 });
+
+
+const { mapAllegroOffer, searchAllegroOffers, resetAllegroTokenCache } = require('../marketplace-providers');
+
+test('mapuje publiczną ofertę Allegro i nigdy nie uznaje jej za pełny koszt checkoutu', () => {
+  const offer = mapAllegroOffer({
+    id: '1234567890', name: 'Telefon testowy 128 GB',
+    sellingMode: { price: { amount: '1299.00', currency: 'PLN' } },
+    seller: { login: 'sklep-test' }, stock: { available: 5 },
+    delivery: { availableForFree: false },
+    images: [{ url: 'https://example.com/image.jpg' }]
+  });
+  assert.equal(offer.provider, 'Allegro API');
+  assert.equal(offer.store, 'Allegro · sklep-test');
+  assert.equal(offer.price, 1299);
+  assert.equal(offer.link, 'https://allegro.pl/oferta/1234567890');
+  assert.equal(offer.delivery, null);
+  assert.equal(offer.total, null);
+  assert.equal(offer.costComplete, false);
+});
+
+test('oznacza darmową dostawę Allegro tylko przy jawnym fladze źródła', () => {
+  const offer = mapAllegroOffer({
+    id: 'free-1', name: 'Produkt', sellingMode: { price: { amount: '50', currency: 'PLN' } },
+    delivery: { availableForFree: true }
+  });
+  assert.equal(offer.delivery, 0);
+  assert.match(offer.deliveryText, /Darmowa dostawa/);
+  assert.equal(offer.total, null);
+});
+
+test('pobiera oferty Allegro przez oficjalne OAuth i publiczny endpoint listing', async () => {
+  resetAllegroTokenCache();
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes('/auth/oauth/token')) {
+      return { ok: true, json: async () => ({ access_token: 'mock-token', expires_in: 3600 }) };
+    }
+    return { ok: true, json: async () => ({ items: { regular: [{
+      id: 'offer-1', name: 'Laptop testowy',
+      sellingMode: { price: { amount: '2500', currency: 'PLN' } },
+      delivery: { availableForFree: true }
+    }] } }) };
+  };
+  const offers = await searchAllegroOffers('Laptop testowy', {
+    env: { ALLEGRO_CLIENT_ID: 'test-id', ALLEGRO_CLIENT_SECRET: 'test-secret' }, fetchImpl
+  });
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /allegro\.pl\/auth\/oauth\/token/);
+  assert.match(calls[1].url, /api\.allegro\.pl\/offers\/listing/);
+  assert.match(calls[1].url, /phrase=Laptop\+testowy/);
+  assert.equal(calls[1].options.headers.Authorization, 'Bearer mock-token');
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0].provider, 'Allegro API');
+  resetAllegroTokenCache();
+});
