@@ -166,3 +166,22 @@ Testy obejmują ekstrakcję specyfikacji, konflikty i brakujące parametry, medi
 - Analiza wykorzystuje tekst zapytania i tytuł oferty. Nie pobiera automatycznie pełnych kart technicznych producenta.
 - Nie każdy parametr da się wywnioskować z nazwy. Brak danych nie jest dowodem, że produkt nie ma danej cechy.
 - Różne jednostki i odmienne zapisy mogą wymagać normalizacji; przed zakupem należy zweryfikować specyfikację u sprzedawcy.
+
+
+## SmartCart — wyszukiwanie wieloźródłowe (Allegro)
+
+Wyszukiwanie może korzystać równolegle z:
+- **Google Shopping / Google Immersive Product** przez SerpApi (zmienna `SERPAPI_KEY`).
+- **Allegro REST API** przez oficjalny endpoint ofert publicznych (zmienne `ALLEGRO_CLIENT_ID` i `ALLEGRO_CLIENT_SECRET`).
+
+Można skonfigurować jedno źródło albo oba. Jeśli jedno źródło chwilowo zawiedzie, aplikacja pokaże wyniki z drugiego i poinformuje o błędzie źródła. W wynikach widoczna jest lista źródeł, z których pobrano oferty.
+
+### Konfiguracja Allegro
+1. Zarejestruj aplikację w oficjalnym portalu Allegro Developers i uzyskaj Client ID oraz Client Secret.
+2. Ustaw w środowisku serwera zmienne `ALLEGRO_CLIENT_ID` i `ALLEGRO_CLIENT_SECRET` (np. w Render → Environment). Nie umieszczaj sekretów w repozytorium ani w kodzie przeglądarki.
+3. Uruchom ponownie usługę. Endpoint `/api/health` pokaże, czy integracja Allegro jest skonfigurowana, bez ujawniania danych logowania.
+4. Wyszukiwanie automatycznie połączy wyniki Allegro i Google Shopping, usunie duplikaty i zachowa informację o źródle.
+
+Integracja używa OAuth Client Credentials i oficjalnego publicznego endpointu `/offers/listing`. Nie wymaga logowania użytkownika do Allegro i nie składa zamówień. Liczba wyników jest ograniczona zmienną `ALLEGRO_SEARCH_LIMIT` (domyślnie 20, maksymalnie 60).
+
+**Ograniczenia:** API Allegro nie musi udostępniać kosztu dostawy dla każdej oferty. W takim przypadku SmartCart pokazuje dostawę jako nieznaną. Nawet jeśli API zgłasza darmową dostawę, nie jest to potwierdzenie wszystkich opłat checkoutu, dlatego koszt całkowity pozostaje niezweryfikowany. Wyniki zależą od dostępności i limitów API.
